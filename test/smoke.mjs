@@ -26,6 +26,7 @@ import {
   WorkBuddyUpstreamClient,
 } from '../lib/upstream.js'
 import { fallbackFor, WorkBuddyCatalog } from '../lib/catalog.js'
+import { displaySuffix, RATE_UNAVAILABLE } from '../lib/thinking.js'
 import { reasoningFields } from '../lib/thinking.js'
 import { MAX_DELIVERABLE_BODY_BYTES, createWorkBuddyShim } from '../lib/shim.js'
 import { modelIdentityKeysOf, WORKBUDDY_VARIANTS } from '../lib/variants.js'
@@ -1291,7 +1292,6 @@ await checkAsync('a transient 11102 is retried instead of surfaced', async () =>
   const client = new WorkBuddyUpstreamClient({
     resolveAppVersion: async () => ({}),
     resolveChatIdentity: async () => ({ clientVersion: '2.63.2' }),
-    retryDelayMs: 0,
   })
   const original = globalThis.fetch
   let calls = 0
@@ -1316,13 +1316,12 @@ await checkAsync('a transient 11102 is retried instead of surfaced', async () =>
   }
 })
 
-await checkAsync('a persistent 11102 still surfaces after the retries', async () => {
+await checkAsync('a persistent 11102 still surfaces after one retry', async () => {
   // A model that really is gone must not be retried forever: the user needs the
-  // "switch models" answer, and the retry budget is what keeps that prompt.
+  // "switch models" answer, and one retry is what keeps that prompt.
   const client = new WorkBuddyUpstreamClient({
     resolveAppVersion: async () => ({}),
     resolveChatIdentity: async () => ({ clientVersion: '2.63.2' }),
-    retryDelayMs: 0,
   })
   const original = globalThis.fetch
   let calls = 0
@@ -1337,7 +1336,7 @@ await checkAsync('a persistent 11102 still surfaces after the retries', async ()
     )
     assert.equal(result.ok, false)
     assert.equal(result.kind, 'no_such_model')
-    assert.ok(calls >= 2 && calls <= 4, `retry budget out of range: ${calls}`)
+    assert.equal(calls, 2, `expected exactly one retry, saw ${calls} calls`)
   } finally {
     globalThis.fetch = original
   }
@@ -1538,6 +1537,25 @@ check('parsing the same catalog twice does not accumulate labels', () => {
   assert.deepEqual(second[0].billing.badges, ['限时免费'])
   assert.equal(doc.models[0].tags.length, 1)
 })
+check('a free row shows its rate without the promo label', () => {
+  // `x0.00` already says free, so `· Free now` on the same line only repeats
+  // it. The rate stays: it is what makes the free row comparable with the
+  // paid rows next to it in the picker.
+  assert.equal(displaySuffix({ billing: { credits: 'x0.00', free: true, badges: ['Free now'] } }, normalizeCredits), 'x0.00')
+  assert.equal(displaySuffix({ billing: { credits: 'x0.00', free: true } }, normalizeCredits), 'x0.00')
+})
+check('a paid row keeps its promo label', () => {
+  // A discount on a paid model is real information: the label says why the
+  // rate is what it is.
+  assert.equal(displaySuffix({ billing: { credits: 'x0.05', free: false, badges: ['限时免费'] } }, normalizeCredits), 'x0.05 · 限时免费')
+})
+check('an unknown rate still says so', () => {
+  assert.equal(displaySuffix({ billing: { rateUnknown: true } }, normalizeCredits), RATE_UNAVAILABLE)
+})
+check('a row with no billing shows no suffix', () => {
+  assert.equal(displaySuffix({}, normalizeCredits), undefined)
+})
+
 check('nests the reasoning record where the adapter reads it', () => {
   const models = parseModelCatalog(CATALOG, true)
   assert.equal(models[0].reasoning.supports, true)
