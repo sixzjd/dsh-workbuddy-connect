@@ -995,6 +995,29 @@ await checkAsync('the card no longer renders the noisy summary lines', async () 
 
 
 
+await checkAsync('the card labels the balance as remaining, not total', async () => {
+  // The per-package rows already read `remain / size`, so the summary line under
+  // them answers "how much is left overall" — that is `credits.total`. Reading
+  // `totalSize` there reported the plan's capacity under a "总量" label, which
+  // told nobody how much they could still spend.
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.ok(source.includes('credits?.total ??'), 'the summary line no longer reads credits.total')
+  assert.equal(source.includes('credits?.totalSize ??'), false, 'totalSize came back')
+  assert.ok(source.includes('creditsRemaining: "剩余"'), 'the Chinese label is not 剩余')
+  assert.equal(source.includes('creditsTotal:'), false, 'the old 总量 label came back')
+})
+
+await checkAsync('the card defers to an upstream free label instead of repeating it', async () => {
+  // Two badges saying "free" on one row is noise. The upstream's own label is
+  // the specific one (Free now / 限时免费), so ours is the fallback for a row
+  // that is free without saying why.
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.ok(source.includes('m.free && !(Array.isArray(m.badges) && m.badges.length > 0)'),
+    'the free badge is no longer suppressed when the upstream supplies a label')
+})
+
 await checkAsync('a scheduler startup failure never becomes an unhandled rejection', async () => {
   // start() fires the catch-up sweep without awaiting it. If listing accounts
   // throws (e.g. a credential file is unreadable at boot), the rejected promise

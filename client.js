@@ -90,7 +90,7 @@ window.__ModuleLoader__.load({
       credits: "额度",
       creditsNone: "暂无额度信息",
       creditsRemain: "剩余",
-      creditsTotal: "总量",
+      creditsRemaining: "剩余",
       creditsUnlimited: "不限",
       creditsEnd: "到期",
       creditsError: "额度读取失败：",
@@ -169,7 +169,7 @@ window.__ModuleLoader__.load({
       credits: "Quota",
       creditsNone: "No quota information yet",
       creditsRemain: "remaining",
-      creditsTotal: "total",
+      creditsRemaining: "remaining",
       creditsUnlimited: "unlimited",
       creditsEnd: "expires",
       creditsError: "Could not read the quota: ",
@@ -425,11 +425,17 @@ window.__ModuleLoader__.load({
         }),
         h("span", { className: "wb-model-name", title: m.name }, m.name),
         h("span", { className: "wb-model-id", title: m.id }, m.id),
-        m.free ? h("span", { className: "wb-badge wb-free" }, L.freeTag) : null,
         // The upstream's own labels (限时免费 / 夜间折扣 / any future 订阅优先)
         // are rendered verbatim. That is the whole point: the plugin shows what
         // the upstream declares rather than guessing at a tier — the same rule
         // the reasoning levels follow.
+        //
+        // Our own "free" badge is therefore only a fallback: when the upstream
+        // already says why the row is free, repeating it in our own words puts
+        // two labels on one line saying the same thing.
+        m.free && !(Array.isArray(m.badges) && m.badges.length > 0)
+          ? h("span", { className: "wb-badge wb-free" }, L.freeTag)
+          : null,
         ...(Array.isArray(m.badges) ? m.badges.map((b) => h("span", { key: "b-" + b, className: "wb-badge wb-upstream" }, b)) : []),
         m.rate ? h("span", { className: "wb-badge" }, `${L.rateTag} ${m.rate}`) : null,
         m.rateUnknown ? h("span", { className: "wb-badge" }, "—") : null,
@@ -585,7 +591,10 @@ window.__ModuleLoader__.load({
       const clearAccounts = () => post(ACCOUNTS_PATH, { action: "clear", provider }, status?.accountsKey)
       const credits = variant?.credits
       const creditAccounts = Array.isArray(credits?.accounts) ? credits.accounts : []
-      const creditTotal = credits?.totalSize ?? creditAccounts.reduce((sum, a) => sum + (Number(a.size) || 0), 0)
+      // The remaining allowance, not the plan's capacity: the rows above already
+      // show `remain / size` per package, so this line answers "how much is left
+      // in total" — the number a user checks before a long session.
+      const creditRemaining = credits?.total ?? creditAccounts.reduce((sum, a) => sum + (Number(a.remain) || 0), 0)
 
       return h(React.Fragment, null,
         h("div", null,
@@ -778,7 +787,7 @@ window.__ModuleLoader__.load({
                 h("span", { style: { whiteSpace: "nowrap" } }, `${remain} / ${size}`),
                 a.packageEndTime ? h("span", { className: "wb-note" }, `${L.creditsEnd} ${a.packageEndTime}`) : null)
             }),
-            creditTotal > 0 ? h("div", { className: "wb-note" }, `${L.creditsTotal}: ${creditTotal}`) : null)
+            creditRemaining > 0 ? h("div", { className: "wb-note" }, `${L.creditsRemaining}: ${creditRemaining}`) : null)
             : credits ? h("div", { className: "wb-note" }, L.creditsNone) : null) : null,
         notice ? h("div", { className: "wb-error" }, notice) : null)
     }
