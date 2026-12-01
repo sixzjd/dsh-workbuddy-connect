@@ -1281,6 +1281,68 @@ check('a 400 without 11102 is still a client error', () => {
   assert.equal(classifyUpstreamError(400, JSON.stringify({ code: 11133, msg: 'bad param' })), 'client')
 })
 
+await checkAsync('a transient 11102 is retried instead of surfaced', async () => {
+  // The gateway answers `11102 service info not found` intermittently for a
+  // model that is very much alive: measured 2026-11-30/12-01, the same request
+  // with the same correct id failed and succeeded minutes apart, and a manual
+  // resend always worked. The refusal happens before any generation, so a
+  // retry costs no tokens. Surfacing it made the user do by hand what the
+  // plugin can do for them.
+  const client = new WorkBuddyUpstreamClient({
+    resolveAppVersion: async () => ({}),
+    resolveChatIdentity: async () => ({ clientVersion: '2.63.2' }),
+    retryDelayMs: 0,
+  })
+  const original = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls += 1
+    if (calls === 1) {
+      return new Response(JSON.stringify({ code: 11102, msg: 'model [hy4flash-free] service info not found' }), { status: 400 })
+    }
+    return new Response('data: {"choices":[]}\n\ndata: [DONE]\n\n', {
+      status: 200, headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  try {
+    const result = await client.chatStream(
+      { region: 'cn', accessToken: 't', uid: 'u', domain: 'www.codebuddy.cn' },
+      JSON.stringify({ model: 'hy4flash-free', messages: [{ role: 'user', content: 'hi' }] }),
+    )
+    assert.equal(result.ok, true, 'the transient 11102 was not retried')
+    assert.equal(calls, 2, `expected one retry, saw ${calls} calls`)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+await checkAsync('a persistent 11102 still surfaces after the retries', async () => {
+  // A model that really is gone must not be retried forever: the user needs the
+  // "switch models" answer, and the retry budget is what keeps that prompt.
+  const client = new WorkBuddyUpstreamClient({
+    resolveAppVersion: async () => ({}),
+    resolveChatIdentity: async () => ({ clientVersion: '2.63.2' }),
+    retryDelayMs: 0,
+  })
+  const original = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls += 1
+    return new Response(JSON.stringify({ code: 11102, msg: 'model [gone] service info not found' }), { status: 400 })
+  }
+  try {
+    const result = await client.chatStream(
+      { region: 'cn', accessToken: 't', uid: 'u', domain: 'www.codebuddy.cn' },
+      JSON.stringify({ model: 'gone', messages: [{ role: 'user', content: 'hi' }] }),
+    )
+    assert.equal(result.ok, false)
+    assert.equal(result.kind, 'no_such_model')
+    assert.ok(calls >= 2 && calls <= 4, `retry budget out of range: ${calls}`)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 await checkAsync('a transport failure on the CN chat host falls back to codebuddy.cn', async () => {
   // copilot.tencent.com is intermittently unreachable while the same endpoint
   // on www.codebuddy.cn answers 200. A transport failure there used to surface
