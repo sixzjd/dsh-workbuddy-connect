@@ -30,7 +30,9 @@ import { reasoningFields } from '../lib/thinking.js'
 import { MAX_DELIVERABLE_BODY_BYTES, createWorkBuddyShim } from '../lib/shim.js'
 import { modelIdentityKeysOf, WORKBUDDY_VARIANTS } from '../lib/variants.js'
 import { deriveAtRestKey, deriveAtRestKeyId, isEncryptedFieldWrapper, openEncryptedField } from '../lib/atrest.js'
-import { createAccountStore } from '../lib/accounts.js'
+import { createAccountStore, uidHashOf } from '../lib/accounts.js'
+import { ConcurrencyLimiter, normalizeConcurrency } from '../lib/limiter.js'
+import { AccountPool, normalizePoolSettings } from '../lib/pool.js'
 import {
   DEFAULT_CHECKIN_MINUTE, accountTag, createCheckInStore, isPastCheckinTime,
   CheckInScheduler, isSettled, msUntilNextCheckin, normalizeCheckinMinute, utc8Date,
@@ -38,6 +40,7 @@ import {
 import { WorkBuddyCredentialStore } from '../lib/auth.js'
 import { writeJsonAtomic } from '../lib/auth.js'
 import { existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1923,6 +1926,358 @@ check('user messages are still left verbatim', () => {
     messages: [{ role: 'system', content: 'You are an AI coding assistant.' }, { role: 'user', content: `${PATH_PAIR} ${PATH_PAIR}` }],
   })))
   assert.ok(body.messages[1].content.includes(PATH_PAIR), 'user text was altered')
+})
+
+console.log('concurrency gate')
+check('an unlimited gate admits without bound', () => {
+  const gate = new ConcurrencyLimiter(0)
+  gate.acquire()
+  gate.acquire()
+  gate.acquire()
+  assert.deepEqual(gate.stats(), { limit: 0, active: 3, queued: 0 })
+})
+check('a lower ceiling does not disturb work already in flight', () => {
+  // Killing live streams to honour a settings change would throw away output the
+  // user is already reading, so lowering the limit only stops admissions.
+  const gate = new ConcurrencyLimiter(4)
+  gate.acquire()
+  gate.acquire()
+  gate.acquire()
+  assert.equal(gate.setLimit(1), true)
+  assert.equal(gate.stats().active, 3, 'a live holder lost its slot')
+})
+check('the ceiling is clamped, and 0 means unlimited', () => {
+  assert.deepEqual(normalizeConcurrency({ global: -3, perAccount: 999 }), { global: 0, perAccount: 8 })
+  assert.deepEqual(normalizeConcurrency({ global: 9999 }), { global: 32, perAccount: 0 })
+  assert.deepEqual(normalizeConcurrency(undefined), { global: 0, perAccount: 0 })
+})
+
+console.log('account pool')
+/** Seed one account file; returns its handle hash. */
+function seedPoolAccount(dataDir, uid, nickname) {
+  const hash = uidHashOf(uid)
+  writeJsonAtomic(join(dataDir, 'accounts', 'cn', `${hash}.json`), {
+    version: 1,
+    region: 'cn',
+    auth: {
+      accessToken: `token-${uid}`,
+      refreshToken: `refresh-${uid}`,
+      expiresAt: Math.floor((Date.now() + 3600_000) / 1000),
+      domain: 'www.codebuddy.cn',
+      realm: 'cn',
+    },
+    account: { uid, ...nickname === undefined ? {} : { nickname } },
+  })
+  return hash
+}
+
+/** A pool over three seeded accounts, with the active pointer on the second. */
+function makePool(settings) {
+  const dataDir = makeTempDir()
+  const store = createAccountStore({ realm: 'cn', dataDir })
+  const hashes = ['pool-A', 'pool-B', 'pool-C'].map(uid => seedPoolAccount(dataDir, uid, uid))
+  writeJsonAtomic(join(dataDir, 'accounts', 'cn', 'active.json'), { version: 1, uidHash: hashes[1] })
+  const pool = new AccountPool({
+    accounts: store,
+    resolveCredential: handle => store.credential(handle),
+  })
+  pool.configure({ enabled: true, ...settings })
+  return { pool, store, dataDir, hashes }
+}
+
+await checkAsync('round-robin visits every account once per cycle', async () => {
+  const { pool, hashes } = makePool({ strategy: 'round-robin' })
+  const order = []
+  for (let i = 0; i < 6; i += 1) {
+    const pick = await pool.acquire()
+    order.push(pick.hash)
+    pick.release()
+  }
+  // The order is the account store's own stable ordering, so compare shape
+  // rather than identity: two full cycles, each a permutation of all three.
+  assert.equal(order.length, 6)
+  assert.equal(new Set(order.slice(0, 3)).size, 3, 'the first cycle did not reach every account')
+  assert.deepEqual(order.slice(3), order.slice(0, 3), 'the second cycle did not repeat the first')
+  assert.deepEqual(new Set(order), new Set(hashes))
+})
+await checkAsync('least-busy spreads concurrent requests across accounts', async () => {
+  const { pool } = makePool({ strategy: 'least-busy' })
+  const first = await pool.acquire()
+  const second = await pool.acquire()
+  const third = await pool.acquire()
+  assert.equal(new Set([first.hash, second.hash, third.hash]).size, 3, 'two requests went to one account')
+  first.release()
+  second.release()
+  third.release()
+})
+await checkAsync('the per-account ceiling keeps a burst off one account', async () => {
+  const { pool } = makePool({ strategy: 'least-busy' })
+  pool.setPerAccountLimit(1)
+  const a = await pool.acquire()
+  const b = await pool.acquire()
+  assert.notEqual(a.hash, b.hash, 'the ceiling was ignored')
+  a.release()
+  b.release()
+})
+await checkAsync('a throttled account is parked and skipped', async () => {
+  const { pool } = makePool({ cooldownMinutes: 5 })
+  const first = await pool.acquire()
+  pool.reportFailure(first.hash, 'soft_rate')
+  const second = await pool.acquire()
+  assert.notEqual(second.hash, first.hash, 'the parked account was handed out again')
+  const row = (await pool.snapshot()).find(entry => entry.hash === first.hash)
+  assert.equal(row.coolingDown, true)
+  assert.equal(row.cooldownReason, 'soft_rate')
+  assert.ok(row.cooldownUntilMs > Date.now(), 'the deadline is not in the future')
+  first.release()
+  second.release()
+})
+await checkAsync('an exhausted balance parks longer than a throttle', async () => {
+  const { pool } = makePool({ cooldownMinutes: 5, creditCooldownMinutes: 60 })
+  const pick = await pool.acquire()
+  pool.reportFailure(pick.hash, 'soft_rate')
+  const soft = (await pool.snapshot()).find(row => row.hash === pick.hash).cooldownUntilMs - Date.now()
+  pool.clearCooldowns()
+  pool.reportFailure(pick.hash, 'hard_credit')
+  const hard = (await pool.snapshot()).find(row => row.hash === pick.hash).cooldownUntilMs - Date.now()
+  assert.ok(hard > soft * 5, `credit cooldown ${Math.round(hard / 1000)}s is not meaningfully longer than ${Math.round(soft / 1000)}s`)
+  pick.release()
+})
+await checkAsync('a gateway fault does not park an account', async () => {
+  // 'server', 'client' and 'no_such_model' say nothing about the account, so
+  // parking on them would burn a healthy account over one 500.
+  const { pool } = makePool({})
+  const pick = await pool.acquire()
+  pool.reportFailure(pick.hash, 'server')
+  const row = (await pool.snapshot()).find(entry => entry.hash === pick.hash)
+  assert.equal(row.coolingDown, false)
+  pick.release()
+})
+await checkAsync('an excluded account leaves the rotation', async () => {
+  // The exclusion is passed to the constructor, so it has to be read from the
+  // pool's own settings after the pool exists rather than before.
+  const { pool, hashes } = makePool({})
+  pool.configure({ enabled: true, excluded: [hashes[0]] })
+  for (let i = 0; i < 4; i += 1) {
+    const pick = await pool.acquire()
+    assert.notEqual(pick.hash, hashes[0], 'an excluded account was still handed out')
+    pick.release()
+  }
+})
+await checkAsync('the pool never moves the active pointer', async () => {
+  const { pool, dataDir } = makePool({})
+  const pointerPath = join(dataDir, 'accounts', 'cn', 'active.json')
+  const before = readFileSync(pointerPath, 'utf8')
+  for (let i = 0; i < 6; i += 1) {
+    const pick = await pool.acquire()
+    pick.release()
+  }
+  assert.equal(readFileSync(pointerPath, 'utf8'), before, 'rotation rewrote active.json')
+})
+await checkAsync('a refreshed non-active account keeps the pointer where it was', async () => {
+  const { store, dataDir, hashes } = makePool({})
+  const pointerPath = join(dataDir, 'accounts', 'cn', 'active.json')
+  const before = readFileSync(pointerPath, 'utf8')
+  const handle = await store.save({
+    accessToken: 'renewed',
+    refreshToken: 'r',
+    expiresAtMs: Date.now() + 3600_000,
+    uid: 'pool-A',
+    domain: 'www.codebuddy.cn',
+    region: 'cn',
+  }, { activate: false })
+  assert.equal(handle, hashes[0])
+  assert.equal(readFileSync(pointerPath, 'utf8'), before, 'a background refresh claimed the active slot')
+  // The default still claims it: signing in must switch the account.
+  assert.equal(await store.save({
+    accessToken: 'renewed-2',
+    refreshToken: 'r',
+    expiresAtMs: Date.now() + 3600_000,
+    uid: 'pool-C',
+    domain: 'www.codebuddy.cn',
+    region: 'cn',
+  }), hashes[2])
+  assert.notEqual(readFileSync(pointerPath, 'utf8'), before)
+})
+await checkAsync('with the pool off, requests go where the user pointed', async () => {
+  const { pool, hashes } = makePool({ enabled: false })
+  const seen = new Set()
+  for (let i = 0; i < 4; i += 1) {
+    const pick = await pool.acquire()
+    seen.add(pick.hash)
+    pick.release()
+  }
+  assert.deepEqual([...seen], [hashes[1]], 'a disabled pool rotated anyway')
+  assert.equal(pool.maxAttempts(), 1, 'a disabled pool turned itself into a retry policy')
+})
+await checkAsync('a whole pool in cooldown says so, with a Retry-After hint', async () => {
+  const { pool, store } = makePool({ cooldownMinutes: 5 })
+  for (const account of await store.list()) pool.reportFailure(account.hash, 'soft_rate')
+  assert.equal(await pool.acquire(), undefined)
+  const diagnosis = await pool.exhaustion(new Set())
+  assert.equal(diagnosis.reason, 'cooldown')
+  assert.ok(diagnosis.retryAfterMs > 0, 'no Retry-After could be derived')
+})
+await checkAsync('an empty realm reports "signed out" rather than a cooldown', async () => {
+  const dataDir = makeTempDir()
+  const store = createAccountStore({ realm: 'cn', dataDir })
+  const pool = new AccountPool({ accounts: store, resolveCredential: () => undefined })
+  pool.configure({ enabled: true })
+  assert.equal(await pool.acquire(), undefined)
+  assert.equal((await pool.exhaustion(new Set())).reason, 'signed-out')
+})
+check('pool settings are clamped and the exclusion list is sanitized', () => {
+  assert.deepEqual(normalizePoolSettings(undefined), {
+    enabled: false, strategy: 'round-robin', maxAttempts: 2, cooldownMinutes: 5, creditCooldownMinutes: 60, excluded: [],
+  })
+  assert.deepEqual(normalizePoolSettings({
+    enabled: 1,
+    strategy: 'nope',
+    maxAttempts: 99,
+    cooldownMinutes: -5,
+    creditCooldownMinutes: 99999,
+    excluded: ['../escape', 'notahash', 'aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa'],
+  }), {
+    enabled: false,
+    strategy: 'round-robin',
+    maxAttempts: 4,
+    cooldownMinutes: 1,
+    creditCooldownMinutes: 1440,
+    excluded: ['aaaaaaaaaaaaaaaa'],
+  })
+})
+
+console.log('shim: gate and pool wiring')
+const shimLogger = { warn() {}, error() {}, info() {}, debug() {} }
+/** A shim over one fake account, with the given gate and pool. */
+function makeShim(options) {
+  return createWorkBuddyShim({
+    store: { resolve: async () => ({ accessToken: 'fake', uid: 'u', region: 'cn' }) },
+    client: { chatStream: options.chatStream },
+    catalog: { current: () => [], all: () => [] },
+    logger: shimLogger,
+    prepareBody: raw => raw,
+    ...options.limiter === undefined ? {} : { limiter: options.limiter },
+    ...options.pool === undefined ? {} : { pool: options.pool },
+  })
+}
+const okStream = async () => ({
+  ok: true,
+  response: new Response('data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+    headers: { 'content-type': 'text/event-stream' },
+  }),
+})
+const postToShim = (shim, stream = false) => fetch(`${shim.baseUrl()}/v1/chat/completions`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', authorization: `Bearer ${shim.token()}` },
+  body: JSON.stringify({ model: 'm', stream, messages: [{ role: 'user', content: 'hi' }] }),
+})
+
+await checkAsync('a size refusal is not rotated across accounts', async () => {
+  // 11115 is the model's window, not the account's: rotating would burn every
+  // account's goodwill for a refusal they would all repeat.
+  let calls = 0
+  const pool = {
+    acquire: async () => ({ hash: 'h1', credential: { accessToken: 'a' }, release: () => {} }),
+    reportSuccess: () => {},
+    reportFailure: () => {},
+    maxAttempts: () => 3,
+    exhaustion: async () => ({ reason: 'tried' }),
+  }
+  const shim = makeShim({
+    pool,
+    chatStream: async () => {
+      calls += 1
+      return { ok: false, status: 400, kind: 'client', message: '11115 prompt is too long: 200000 tokens > 100000 maximum' }
+    },
+  })
+  await shim.ready
+  try {
+    const res = await postToShim(shim)
+    const body = await res.json()
+    assert.equal(body.error.type, 'context_length_exceeded')
+    assert.equal(calls, 1, 'a size refusal was retried against another account')
+  } finally {
+    await shim.close()
+  }
+})
+await checkAsync('an account-scoped refusal rotates to the next account', async () => {
+  let calls = 0
+  const pool = {
+    acquire: async () => {
+      calls += 1
+      return { hash: `h${calls}`, credential: { accessToken: `a${calls}` }, release: () => {} }
+    },
+    reportSuccess: () => {},
+    reportFailure: () => {},
+    maxAttempts: () => 2,
+    exhaustion: async () => ({ reason: 'tried' }),
+  }
+  const shim = makeShim({
+    pool,
+    chatStream: async () => (calls === 1
+      ? { ok: false, status: 429, kind: 'soft_rate', message: 'rate limit exceeded' }
+      : okStream()),
+  })
+  await shim.ready
+  try {
+    const res = await postToShim(shim)
+    assert.equal(res.status, 200, 'the second account did not serve the request')
+    assert.equal(calls, 2)
+  } finally {
+    await shim.close()
+  }
+})
+await checkAsync('the whole pool cooling down is answered locally', async () => {
+  // Every account already parked: the request must not reach the upstream, and
+  // the answer must carry how long to wait.
+  let calls = 0
+  const pool = {
+    acquire: async () => undefined,
+    reportSuccess: () => {},
+    reportFailure: () => {},
+    maxAttempts: () => 2,
+    exhaustion: async () => ({ reason: 'cooldown', retryAfterMs: 60_000 }),
+  }
+  const shim = makeShim({
+    pool,
+    chatStream: async () => {
+      calls += 1
+      return okStream()
+    },
+  })
+  await shim.ready
+  try {
+    const res = await postToShim(shim)
+    assert.equal(res.status, 429)
+    assert.equal(res.headers.get('retry-after'), '60')
+    assert.equal(calls, 0, 'a request went upstream with no usable account')
+  } finally {
+    await shim.close()
+  }
+})
+await checkAsync('the gate serializes two concurrent requests', async () => {
+  let inFlight = 0
+  let peak = 0
+  const shim = makeShim({
+    limiter: new ConcurrencyLimiter(1),
+    chatStream: async () => {
+      inFlight += 1
+      peak = Math.max(peak, inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      inFlight -= 1
+      return okStream()
+    },
+  })
+  await shim.ready
+  try {
+    const [a, b] = await Promise.all([postToShim(shim), postToShim(shim)])
+    assert.equal(a.status, 200)
+    assert.equal(b.status, 200)
+    assert.equal(peak, 1, 'two requests were in flight despite a ceiling of 1')
+  } finally {
+    await shim.close()
+  }
 })
 
 console.log(`\n${passed} checks passed`)
