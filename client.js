@@ -26,6 +26,7 @@ window.__ModuleLoader__.load({
     const UPDATE_PATH = `${BASE}/update`;
     const ACCOUNTS_PATH = `${BASE}/accounts`;
     const CHECKIN_PATH = `${BASE}/checkin`;
+    const RUNTIME_PATH = `${BASE}/runtime`;
 
     const zh = {
       title: "WorkBuddy",
@@ -105,6 +106,31 @@ window.__ModuleLoader__.load({
       accountRestricted: "上游已限制这个账号（不是凭据问题，重新登录或重新导入都无效）。只有申诉才能解除：在 WorkBuddy 里提交反馈。",
       tabGlobal: "国际版",
       tabCN: "国内版",
+      runtimeTitle: "并发与账号池",
+      concurrency: "并发上限",
+      concurrencyHint: "同时发给上游的请求数，超出的排队；不限时与以前一致",
+      concurrencyPerAccount: "单账号并发",
+      concurrencyPerAccountHint: "账号池开启时每个账号的在飞上限",
+      concurrencyLive: (active, queued) => `在途 ${active} · 排队 ${queued}`,
+      concurrencyUnlimited: "不限",
+      pool: "账号池轮询",
+      poolHint: "多账号轮流发请求；某个账号被限流或用尽积分时自动切到下一个",
+      poolStrategy: "轮询策略",
+      poolRoundRobin: "轮流",
+      poolLeastBusy: "空闲优先",
+      poolAttempts: "失败切换",
+      poolAttemptsValue: (n) => `${n} 个账号`,
+      poolCooldown: "限流冷却",
+      poolCreditCooldown: "积分冷却",
+      poolMinutes: (n) => (n >= 60 ? `${n / 60} 小时` : `${n} 分钟`),
+      poolAccounts: "池内账号",
+      poolExclude: "排除",
+      poolClearCooldown: "清除冷却",
+      poolCooling: (when) => `冷却至 ${when}`,
+      poolInflight: (n) => `在途 ${n}`,
+      poolIdle: "空闲",
+      poolOff: "账号池已关闭，请求只走当前账号",
+      poolNoAccounts: "还没有账号",
     };
     const en = {
       title: "WorkBuddy",
@@ -184,6 +210,31 @@ window.__ModuleLoader__.load({
       accountRestricted: "The upstream has restricted this account — this is not a credential problem, so signing in or importing again will not help. Only an appeal lifts it: submit feedback in WorkBuddy.",
       tabGlobal: "Global",
       tabCN: "China",
+      runtimeTitle: "Concurrency & account pool",
+      concurrency: "Concurrency",
+      concurrencyHint: "How many requests may be in flight upstream at once; extras queue. Unlimited matches the old behaviour.",
+      concurrencyPerAccount: "Per account",
+      concurrencyPerAccountHint: "With the pool on, the in-flight ceiling for each account.",
+      concurrencyLive: (active, queued) => `${active} in flight · ${queued} queued`,
+      concurrencyUnlimited: "Unlimited",
+      pool: "Account pool rotation",
+      poolHint: "Rotate requests across saved accounts; when one is throttled or out of credits, switch to the next.",
+      poolStrategy: "Rotation",
+      poolRoundRobin: "Round-robin",
+      poolLeastBusy: "Least busy",
+      poolAttempts: "Failover",
+      poolAttemptsValue: (n) => `${n} account${n === 1 ? "" : "s"}`,
+      poolCooldown: "Throttle cooldown",
+      poolCreditCooldown: "Credit cooldown",
+      poolMinutes: (n) => (n >= 60 ? `${n / 60} h` : `${n} min`),
+      poolAccounts: "Pool accounts",
+      poolExclude: "Exclude",
+      poolClearCooldown: "Clear cooldowns",
+      poolCooling: (when) => `cooling until ${when}`,
+      poolInflight: (n) => `${n} in flight`,
+      poolIdle: "idle",
+      poolOff: "The pool is off, so requests only use the active account.",
+      poolNoAccounts: "No accounts yet",
     };
     const L = typeof navigator !== "undefined" && /^zh/i.test(navigator.language || "") ? zh : en;
 
@@ -319,6 +370,31 @@ window.__ModuleLoader__.load({
       if (log.status === "no-campaign") return L.checkInNoCampaign
       if (log.status === "before-window") return L.checkInBefore
       return `${L.checkInError}: ${log.message ?? ""}`.slice(0, 60)
+    }
+
+    /** Concurrency ceilings the picker offers. `0` is "unlimited", the default. */
+    const concurrencyOptions = (max) => {
+      const out = [{ value: "0", label: L.concurrencyUnlimited }]
+      for (const n of [1, 2, 3, 4, 6, 8, 12, 16]) {
+        if (n > max) break
+        out.push({ value: String(n), label: String(n) })
+      }
+      return out
+    }
+
+    /** Cool-down presets, in minutes. The host clamps to 1–120 / 5–1440 anyway. */
+    const minuteOptions = (values) => values.map((n) => ({ value: String(n), label: L.poolMinutes(n) }))
+
+    /** The pool's per-account rows; the host owns the list, this only renders it. */
+    const poolRowState = (row) => {
+      if (row.coolingDown === true) {
+        return {
+          className: "wb-badge",
+          text: L.poolCooling(timeText(row.cooldownUntilMs)),
+        }
+      }
+      if (row.inflight > 0) return { className: "wb-badge wb-good", text: L.poolInflight(row.inflight) }
+      return { className: "wb-badge", text: L.poolIdle }
     }
 
     const isStatus = (value) => typeof value === "object" && value !== null && !Array.isArray(value) && value.status === "ok"
@@ -583,6 +659,14 @@ window.__ModuleLoader__.load({
       }
       /** Clear every account of this edition (never the other realm). */
       const clearAccounts = () => post(ACCOUNTS_PATH, { action: "clear", provider }, status?.accountsKey)
+      // Concurrency and pool. Each handler names only the fields it changes: the
+      // host patches its stored settings, so a stale page cannot revert a value
+      // somebody changed in another tab.
+      const runtimeStatus = variant?.runtime
+      const setConcurrency = (patch) => post(RUNTIME_PATH, { action: "set-concurrency", provider, ...patch }, status?.runtimeKey)
+      const setPool = (patch) => post(RUNTIME_PATH, { action: "set-pool", provider, ...patch }, status?.runtimeKey)
+      const setPoolExclude = (hash, excluded) => post(RUNTIME_PATH, { action: "set-pool-exclude", provider, hash, excluded }, status?.runtimeKey)
+      const clearCooldowns = () => post(RUNTIME_PATH, { action: "clear-cooldowns", provider }, status?.runtimeKey)
       const credits = variant?.credits
       const creditAccounts = Array.isArray(credits?.accounts) ? credits.accounts : []
       const creditTotal = credits?.totalSize ?? creditAccounts.reduce((sum, a) => sum + (Number(a.size) || 0), 0)
@@ -669,6 +753,7 @@ window.__ModuleLoader__.load({
                     }, L.clearAll)
                   : null)),
             h("div", { className: "wb-note", style: { margin: "4px 0 0" } }, L.addAccountHint)),
+          auth?.state === "signed-in" && runtimeStatus ? h(RuntimeSection, { L, Dropdown, busy, runtime: runtimeStatus, setConcurrency, setPool, setPoolExclude, clearCooldowns }) : null,
           // Daily check-in, in the same settings-row shape Qoder uses. The
           // schedule is opt-in: no claim is made until the user enables it.
           auth?.state === "signed-in" ? h("div", { className: "wb-checkin" },
@@ -781,6 +866,136 @@ window.__ModuleLoader__.load({
             creditTotal > 0 ? h("div", { className: "wb-note" }, `${L.creditsTotal}: ${creditTotal}`) : null)
             : credits ? h("div", { className: "wb-note" }, L.creditsNone) : null) : null,
         notice ? h("div", { className: "wb-error" }, notice) : null)
+    }
+
+    /**
+     * Concurrency and account-pool settings for one variant.
+     *
+     * A component rather than an inline block inside `VariantSection`, because
+     * that function already renders four sections and an inline copy of this one
+     * pushed it past the point where a missing parenthesis is visible at all.
+     * The handlers are passed in rather than rebuilt here, so every write still
+     * goes through the one `post()` in `VariantSection` that clears the notice
+     * and reloads the status.
+     */
+    function RuntimeSection(props) {
+      const { L, Dropdown, busy, runtime, setConcurrency, setPool, setPoolExclude, clearCooldowns } = props
+      const poolOn = runtime?.pool?.enabled === true
+      const poolRows = Array.isArray(runtime?.pool?.accounts) ? runtime.pool.accounts : []
+      const rows = poolRows.map((row) => {
+        const state = poolRowState(row)
+        return h("div", { key: row.hash, className: "wb-model" },
+          h("span", { className: "wb-model-name", title: row.hash },
+            row.nickname ?? row.uidShort,
+            row.active === true
+              ? h("span", { className: "wb-badge wb-good", style: { marginLeft: 6 } }, L.accountActive)
+              : null),
+          h("span", { className: state.className }, state.text),
+          h("label", { className: "wb-check", style: { flex: "none" } },
+            h("input", {
+              type: "checkbox",
+              checked: row.excluded === true,
+              disabled: busy,
+              onChange: (e) => void setPoolExclude(row.hash, e.target.checked),
+            }),
+            h("span", null, L.poolExclude)))
+      })
+      return h("div", { className: "wb-checkin" },
+        h("div", { className: "wb-config-row" },
+          h("div", { className: "wb-config-label" },
+            h("div", { className: "wb-config-title" }, L.concurrency),
+            h("div", { className: "wb-config-desc" }, L.concurrencyHint)),
+          h("div", { className: "wb-config-control" },
+            h(Dropdown, {
+              label: L.concurrency,
+              value: String(runtime?.concurrency?.global ?? 0),
+              disabled: busy,
+              options: concurrencyOptions(32),
+              onChange: (value) => void setConcurrency({ global: Number(value) }),
+            }),
+            h("span", { className: "wb-note" },
+              L.concurrencyLive(runtime?.concurrency?.active ?? 0, runtime?.concurrency?.queued ?? 0)))),
+        h("div", { className: "wb-config-row" },
+          h("div", { className: "wb-config-label" },
+            h("div", { className: "wb-config-title" }, L.concurrencyPerAccount),
+            h("div", { className: "wb-config-desc" }, L.concurrencyPerAccountHint)),
+          h("div", { className: "wb-config-control" },
+            h(Dropdown, {
+              label: L.concurrencyPerAccount,
+              value: String(runtime?.concurrency?.perAccount ?? 0),
+              // Meaningless with the pool off: there is one account, so the
+              // global ceiling already says everything.
+              disabled: busy || !poolOn,
+              options: concurrencyOptions(8),
+              onChange: (value) => void setConcurrency({ perAccount: Number(value) }),
+            }))),
+        h("div", { className: "wb-config-row" },
+          h("div", { className: "wb-config-label" },
+            h("div", { className: "wb-config-title" }, L.pool),
+            h("div", { className: "wb-config-desc" }, L.poolHint)),
+          h("div", { className: "wb-config-control" },
+            h("label", { className: "wb-check" },
+              h("input", {
+                type: "checkbox",
+                checked: poolOn,
+                disabled: busy,
+                onChange: (e) => void setPool({ enabled: e.target.checked }),
+              }),
+              h("span", null, L.pool)))),
+        poolOn
+          ? h(React.Fragment, null,
+              h("div", { className: "wb-row", style: { marginTop: 4 } },
+                h("label", { className: "wb-label" }, L.poolStrategy),
+                h(Dropdown, {
+                  label: L.poolStrategy,
+                  value: runtime?.pool?.strategy ?? "round-robin",
+                  disabled: busy,
+                  options: [
+                    { value: "round-robin", label: L.poolRoundRobin },
+                    { value: "least-busy", label: L.poolLeastBusy },
+                  ],
+                  onChange: (value) => void setPool({ strategy: value }),
+                }),
+                h("label", { className: "wb-label" }, L.poolAttempts),
+                h(Dropdown, {
+                  label: L.poolAttempts,
+                  value: String(runtime?.pool?.maxAttempts ?? 2),
+                  disabled: busy,
+                  options: [1, 2, 3, 4].map((n) => ({ value: String(n), label: L.poolAttemptsValue(n) })),
+                  onChange: (value) => void setPool({ maxAttempts: Number(value) }),
+                })),
+              h("div", { className: "wb-row", style: { marginTop: 4 } },
+                h("label", { className: "wb-label" }, L.poolCooldown),
+                h(Dropdown, {
+                  label: L.poolCooldown,
+                  value: String(runtime?.pool?.cooldownMinutes ?? 5),
+                  disabled: busy,
+                  options: minuteOptions([1, 3, 5, 10, 30, 60]),
+                  onChange: (value) => void setPool({ cooldownMinutes: Number(value) }),
+                }),
+                h("label", { className: "wb-label" }, L.poolCreditCooldown),
+                h(Dropdown, {
+                  label: L.poolCreditCooldown,
+                  value: String(runtime?.pool?.creditCooldownMinutes ?? 60),
+                  disabled: busy,
+                  options: minuteOptions([15, 60, 180, 360]),
+                  onChange: (value) => void setPool({ creditCooldownMinutes: Number(value) }),
+                })),
+              h("div", { className: "wb-row", style: { marginTop: 8 } },
+                h("span", { className: "wb-label" }, L.poolAccounts),
+                rows.length > 0
+                  ? h("div", { className: "wb-row-actions" },
+                      h("button", {
+                        type: "button",
+                        className: "wb-button",
+                        disabled: busy,
+                        onClick: () => void clearCooldowns(),
+                      }, L.poolClearCooldown))
+                  : null),
+              rows.length === 0
+                ? h("div", { className: "wb-note" }, L.poolNoAccounts)
+                : h("div", { className: "wb-models", style: { maxHeight: 160 } }, rows))
+          : h("div", { className: "wb-note", style: { marginTop: 4 } }, L.poolOff))
     }
 
     /**
