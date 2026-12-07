@@ -12,7 +12,7 @@ Integrate models from both the international and Chinese editions of WorkBuddy i
 
 > **Free models follow the live catalog**: the plugin reads the upstream's current multiplier, not a hard-coded list. Models at `x0.00` get a "free" badge; when a promotion ends the badge disappears and the card's multiplier updates with it.
 >
-> Measured 2026-11-17: `hy4flash-free` is free in both editions.
+> Measured 2026-12-06: the international edition has `hy4-flash` and `deepseek-v4.1-flash` free; the China edition has `hy4-flash` free.
 
 ## Why a plugin instead of a plain provider
 
