@@ -46,6 +46,8 @@ DSH (pi-ai)  ──OpenAI protocol──▶  shim  ──WorkBuddy protocol─�
 - **Context-window switch** — send the upstream's default window (300K) or its largest one (1M); the two variants keep their own setting.
 - **Fast switching between accounts** — each edition (China / international) keeps its own account list; switching takes effect immediately without repeating device authorization. Adding an account means signing in once, or importing one from the desktop app's saved sessions. China and international accounts are invisible to each other, since their tokens are not interchangeable and mixing them would only fail at request time. Signing out removes only the current account and keeps the others. Account files are named by a hash of the uid, and the card shows only the first 8 characters, so a screenshot never exposes the full identifier.
 - **Configurable reasoning effort** — a model gets an effort control only when the upstream declares one; a row that declares its effort in the singular form is folded onto the full ladder instead of losing the control entirely.
+- **Concurrency limit** — bound how many requests may be in flight upstream at once; extras queue. Unlimited by default, which is exactly how the plugin behaved before the setting existed. A queued request that is cancelled (tab closed, turn aborted) leaves the queue immediately and never holds a slot.
+- **Account-pool rotation** — rotate requests across the accounts saved for this edition, switching away from one that is throttled, out of credits, or whose session died, and cooling it down for a while. Off by default; even when on it **never moves the active account** — rotation only decides which account sends a given request, while the dropdown, the quota panel and catalog fetches keep following the one you picked. Cooldowns are in-memory and go away on restart.
 
 ## Install
 
@@ -75,6 +77,28 @@ Swap `--profile` for the profile you use (`web` / `desktop` / `tui`); web, deskt
 
 Switch to the 国内版 tab to manage the China line against `codebuddy.cn`; the two editions keep their own credential, catalog, quota and switches.
 
+### Concurrency and account-pool rotation
+
+Under "Current account" the card has a "Concurrency & account pool" block. Both capabilities are **off by default, so an upgrade changes nothing**.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Concurrency | Unlimited | How many requests may be in flight upstream at once; extras queue, and a cancelled waiter (tab closed, turn aborted) leaves the queue immediately. |
+| Per account | Unlimited | With the pool on, the in-flight ceiling for each account. Meaningless with the pool off. |
+| Account pool rotation | Off | When on, requests are rotated across **every** account saved for this edition. |
+| Rotation | Round-robin | "Round-robin" cycles a stable account order; "Least busy" picks the account with the fewest requests in flight. |
+| Failover | 2 accounts | How many accounts one request may try. |
+| Throttle / credit cooldown | 5 min / 60 min | A throttle or dead session parks the account for the first; an exhausted balance for the second. Repeated failures back off 2×/4×, capped at 4×. |
+
+Behaviour worth knowing:
+
+- **Rotation never changes the active account.** The account selected in the dropdown stays selected: the quota panel and catalog refreshes keep using it, and rotation only decides **which account sends a given request**. A background token refresh of a non-active account does not write `active.json` either.
+- **Only account-scoped refusals rotate.** Throttling, exhausted credits, a dead session or a restricted account move on to the next account. A context-length refusal, a withdrawn model, a malformed request or a gateway fault would fail identically elsewhere, so the original error is reported instead (with "tried N accounts" attached).
+- **Cooldowns live in memory.** Restarting the plugin clears them and nothing about them is ever written to the settings file; the card has a "Clear cooldowns" button.
+- **When the whole pool is cooling down**, the request is answered locally with `429` and a `Retry-After` instead of going upstream.
+- **Excluding** an account removes it from rotation only; it can still be selected by hand as the active account.
+- Cooldown, in-flight count and exclusion state are shown live on each pool account's row.
+
 ## Data and privacy
 
 Every file the plugin owns lives in one place: `<profile>/.dsh-workbuddy-connect/`
@@ -83,8 +107,11 @@ Every file the plugin owns lives in one place: `<profile>/.dsh-workbuddy-connect
 <profile>/.dsh-workbuddy-connect/
 ├── .workbuddy-auth.json          # China credential ({version, region, auth{…}, account{…}})
 ├── .workbuddy-ai-auth.json       # international credential
-├── .workbuddy-settings.json      # China settings (model toggles, context window)
+├── .workbuddy-settings.json      # China settings (model toggles, context window, concurrency, pool)
 ├── .workbuddy-ai-settings.json   # international settings
+├── accounts/
+│   ├── cn/<uidHash>.json         # one file per China account; active.json names the current one
+│   └── global/<uidHash>.json     # international
 └── state/
     ├── .workbuddy-catalog.json          # China catalog, saved per account
     ├── .workbuddy-ai-catalog.json       # international catalog
