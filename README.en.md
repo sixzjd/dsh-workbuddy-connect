@@ -3,81 +3,54 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dm/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [简体中文](./README.md) | **English**
 
-Integrate models from both the international and Chinese editions of WorkBuddy into [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness). A single plugin serves both editions: the **settings card** holds two providers, with a separate credential and model catalog for each.
+Use WorkBuddy models in [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness) (DSH) with automatic daily check-ins and no API key. This release supports DSH `0.3.0-rc.1`.
 
-| Variant | provider id | Card tab | Upstream site |
-|---|---|---|---|
-| International | `workbuddy-global` | 国际版 | www.workbuddy.ai |
-| China | `workbuddy` | 国内版 | www.codebuddy.cn |
+You can use both editions at once. Each keeps its own accounts, model preferences and daily check-in schedule.
 
-> **Free models follow the live catalog**: the plugin reads the upstream's current multiplier, not a hard-coded list. Models at `x0.00` get a "free" badge; when a promotion ends the badge disappears and the card's multiplier updates with it.
->
-> Measured 2026-12-06: the international edition has `hy4-flash` and `deepseek-v4.1-flash` free; the China edition has `hy4-flash` free.
+| Edition | DSH provider ID | Site |
+| --- | --- | --- |
+| Global | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
+| China | `workbuddy` | [codebuddy.cn](https://www.codebuddy.cn) |
 
-## Why a plugin instead of a plain provider
+> On December 13, 2026, Deepseek-V4.1-Flash and Hy4 flash were free for a limited time in the Global edition, and Hy4 flash was free for a limited time in the China edition.
 
-WorkBuddy's gateway is a closed interface that only admits the official client, and DSH's native adapter cannot reach it:
+## Install and sign in
 
-1. **User-Agent gate** — the gateway routes by UA and refuses `deepseek-harness/*` with business code `11128`. DSH's own adapter hardcodes that UA.
-2. **The first message must be `system`** — the international deployment answers `400 / 11128` otherwise.
-3. **Field dialects** — a `developer` role, a `store` field, an object-shaped `tool_choice`, the `max_completion_tokens` alias, a bare-string `stop`, non-string tool-call `arguments`: each one is refused by the upstream.
-4. **A set of client-identity and session-identifier headers** — `X-Product`, `X-Domain`, `X-User-Id`, `X-Enterprise-Id`/`X-Tenant-Id`, `X-IDE-*`, and **three conversation headers that are validated together** (`X-Conversation-ID`, `X-Conversation-Request-ID`, `X-Conversation-Message-ID`) — supplying only one of them still answers `11128`.
-
-So the plugin puts a **loopback shim** between the host and the upstream: pi-ai speaks plain OpenAI-completions to the shim, and the shim speaks WorkBuddy to the gateway.
-
-```
-DSH (pi-ai)  ──OpenAI protocol──▶  shim  ──WorkBuddy protocol──▶  gateway
-```
-
-**The real token never leaves the machine** and is never handed to pi-ai: the shim resolves it from the credential store itself.
-
-## Features
-
-- **Two authentication methods**:
-  - **Device authorization** (the primary path) — press "Sign in to WorkBuddy" on the card, which opens the WorkBuddy authorization page; returning to the card completes the sign-in. No API key anywhere. The access token refreshes five minutes before it expires; a failed refresh still serves the not-yet-expired token, so a working session is not interrupted.
-  - **Import from the desktop app** (the shortcut) — when the WorkBuddy desktop app is installed and already signed in, the card offers "Import from the desktop app": the plugin adopts the desktop app's own session instead of a browser round trip. The desktop app stores its token encrypted (since 5.6.0), and the plugin **asks the desktop app's own native module** for the key rather than carrying any build-specific constant. The option does not appear when the app is absent, signed out, or unable to answer. **It stays available while you are signed in too** — the desktop app re-signs in and rotates its session behind the plugin's back, which invalidates the copy the plugin holds; one more import adopts the new session without signing out first.
-- **Clear session-expiration feedback** — when the upstream refuses the credential (because the desktop app rotated its session, say), the card states it instead of keeping a "signed in" badge over a token nobody can use.
-- **Account restrictions are reported separately from dead sessions** — the two cases need different handling: only a failed credential can be fixed by signing in again or re-importing. A restriction (business code `11140`) states that re-importing and re-signing-in cannot help and that only an appeal lifts it: measured 2026-11-08, a freshly refreshed token was refused identically, and so was the official desktop app on the same account.
-- **Two independent realms** — each keeps its own credential file, route, saved catalog and quota. A `workbuddy.ai` token is invalid on `codebuddy.cn` and vice versa; the two never cross.
-- **Three-tier model catalog fallback (live → saved → fallback)** — the card says which one is in force: "live list (updated …)", "saved list", or "built-in list (not yet updated from WorkBuddy)". A failed refresh keeps its reason on the card, and the list can be refreshed by hand.
-- **Model toggles** — search by name or id, switch individual models, or enable/disable all at once; a disabled model disappears from DSH's model picker.
-- **Pricing multipliers and free-model badges** — the upstream multiplier rides the model name (`Deepseek-V4.1-Flash · x0.00`), and a free model carries a "free" badge. A lapsed promotion is not kept on display as a current price — the plugin marks it "price unavailable" instead.
-- **Quota detail** — one row per package with "remaining / total + a bar", its expiry and the next cycle refresh. The **cycle** capacity is read, not the pool: the pool still reports "nothing used, everything left" once a monthly resource is spent.
-- **Context-window switch** — send the upstream's default window (300K) or its largest one (1M); the two variants keep their own setting.
-- **Fast switching between accounts** — each edition (China / international) keeps its own account list; switching takes effect immediately without repeating device authorization. Adding an account means signing in once, or importing one from the desktop app's saved sessions. China and international accounts are invisible to each other, since their tokens are not interchangeable and mixing them would only fail at request time. Signing out removes only the current account and keeps the others. Account files are named by a hash of the uid, and the card shows only the first 8 characters, so a screenshot never exposes the full identifier.
-- **Configurable reasoning effort** — a model gets an effort control only when the upstream declares one; a row that declares its effort in the singular form is folded onto the full ladder instead of losing the control entirely.
-
-## Install
-
-Requires DSH core `0.2.0-rc.2` or newer, and Node.js `^22.19.0 || >=24.0.0`.
+Requires DSH `0.2.0-rc.2` or later and Node.js `^22.19.0` or `>=24.0.0`. Installing from npm lets DSH check for updates.
 
 ```sh
-# install from npm (recommended)
 dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
-
-# from a local checkout
-dsh plugin --profile desktop add "file:/absolute/path/接入workbuddy"
 ```
 
-Swap `--profile` for the profile you use (`web` / `desktop` / `tui`); web, desktop and tui stay independent. The desktop edition is strongly recommended because DSH Desktop can check for updates.
+For the web app, replace `desktop` with `web`. Install the plugin separately for each profile.
 
-**Why npm**: DSH's update check needs a versioned package source (`name@version`). An npm install gives the plugin page a version to compare against the registry, so it can offer an update. A GitHub or local-path install still works, but there is no version to compare, so the plugin page will not offer updates — upgrading means reinstalling by hand.
+1. Quit and reopen DSH. Go to **Settings → Plugin Settings → WorkBuddy**.
+2. Choose **Global** or **China** and click **Sign in to WorkBuddy**. Complete authorization in your browser. If you already use the WorkBuddy desktop app, you can import its active session instead.
+3. Return to DSH. Once the catalog loads, open the corresponding WorkBuddy group in the model picker.
 
-> **Restart DSH after installing.** A plugin is loaded at boot from `package.json → dsh.profile.bundles`; the hot-reload receiver covers client modules, not the bundle itself.
+## Models and credits
 
-## Use
+- **Model switches** — Search by name or ID and turn off models you rarely use. Models with similar names can have different IDs and rates.
+- **Rates and promotions** — A rate of `x0.00` means the catalog currently lists the model as free. The picker shows the rate, and the settings card keeps WorkBuddy’s promotional labels. Refresh the catalog for current offers. Check WorkBuddy for membership requirements.
+- **Reasoning** — The picker follows the model catalog. A Hy4 model that lists only `high` will show just that level. Off appears when the model explicitly supports it. If you leave the level unset, the connector prefers the model’s declared default.
+- **Context and images** — Enable the largest available context window for longer conversations. Image-capable models accept DSH attachments.
+- **Credits and daily check-in** — The card shows remaining credits, usage and expiry dates by package. Enable daily check-in to claim rewards for saved accounts in that edition at the scheduled time. Keep DSH running for scheduled check-ins.
 
-1. DSH → Settings → Plugins → expand the **WorkBuddy** card.
-2. The card has two tabs, 国际版 / 国内版, each with a status dot in front of it (green = signed in, grey = signed out). The international edition is selected by default.
-3. Press "Sign in to WorkBuddy" and complete the WorkBuddy authorization in the new tab; if the desktop app is installed, "Import from the desktop app" does it in one click.
-4. Come back: the card reads "Signed in" and the model catalog refreshes itself.
-5. Pick a model in the composer's model picker — the international edition currently has free models.
+## Accounts and troubleshooting
 
-Switch to the 国内版 tab to manage the China line against `codebuddy.cn`; the two editions keep their own credential, catalog, quota and switches.
+Sign in again or import a session to add an account. Switching accounts changes which account handles new requests.
 
-## Data and privacy
+**To remove one account, delete it from the account list.** Signing out clears all accounts saved for that edition. The other edition stays signed in.
 
-Every file the plugin owns lives in one place: `<profile>/.dsh-workbuddy-connect/`
+| Symptom | What to try |
+| --- | --- |
+| Signed in but no models appear | Check the edition and model switches, then refresh the catalog. If registration failed, restart DSH and check the plugin version. |
+| Catalog refresh failed | Keep using the existing list. Refresh again when the connection recovers to check current models and rates. |
+| Session expired | Sign in again or import the latest desktop session. |
+| Account restricted (`11140`) | Check your account in WorkBuddy and contact support if needed. |
+| Model unavailable (`11102`) | The connector retries once. If the error persists, refresh the catalog or choose another model. |
+
+## Data directory layout
 
 ```text
 <profile>/.dsh-workbuddy-connect/
@@ -92,60 +65,24 @@ Every file the plugin owns lives in one place: `<profile>/.dsh-workbuddy-connect
     └── .workbuddy-ai-version.json       # international App-version cache
 ```
 
-Credential files are `0600`, the directory is `0700`, and every write goes through a temporary file plus a rename, so no reader ever sees a half-written document.
+## Data and request flow
 
-The data directory follows the profile (the one under `$DSH_HOME/profiles/` that declares this plugin) and falls back to the Harness home; `DSH_WORKBUDDY_DATA_DIR` overrides either.
+A local service listens on the loopback interface, translates DSH requests and streams replies back to the conversation. Messages, selected attachments and authentication details go to the WorkBuddy service for the chosen edition. DSH’s pi-ai adapter uses a temporary key for the local service.
 
-**A credential comes from exactly one of two places**: the plugin's own device-authorization login (the primary path), or the "Import from the desktop app" button the user presses. The latter reads the desktop app's own encrypted session — the key comes from that app's native module on the spot, the plugin carries no build-specific constant, and the key is **never written to disk**. The plugin works fine without the desktop app.
+The default data directory is `<profile>/.dsh-workbuddy-connect/`. Account files and credentials hold sign-in data. The `state/` directory caches catalogs and versions. Preferences and check-in records are stored separately. Set `DSH_WORKBUDDY_DATA_DIR` to use another directory. Remove credentials, account details and conversation content from bug reports.
 
-## Implementation notes
+## Local development
 
-| Area | What it does |
-|---|---|
-| Sign-in | `POST {base}/v2/plugin/auth/state?platform=CLI` → poll `GET {base}/v2/plugin/auth/token?state=`; business code `11217` means "still waiting". One cookie jar per attempt, so two concurrent logins cannot answer for each other. |
-| Refresh | `POST {base}/v2/plugin/auth/token/refresh` with `X-Refresh-Token` and `X-Auth-Refresh-Source: workbuddy` |
-| Chat | `POST {base}/v2/chat/completions`, SSE; `choices[0].delta.reasoning_content` carries the thinking |
-| Catalog | `GET {base}/v3/config` (**first**); the legacy `/v2/enterprises/personal/models` and `/console/enterprises/personal/models` are fallbacks only — the legacy document serves the CLI channel's roster, which swaps the free `hy4-preview-f` (x0.00) for the paid `hy4-preview` (x0.29) under the same display name |
-| Quota | `POST {base}/v2/billing/meter/get-user-resource`, reading `CycleCapacity*` and `*Precise` |
-| Error codes | `14018` credits exhausted (terminal, not a throttle) · `14003` model-scoped throttle · `6004` account volume limit · `12153` dead session · `11140` **account restricted by the upstream** (not a credential problem; only an appeal lifts it) · `11128` channel refused · `11133` parameters refused · `11101` non-streaming |
-| Loopback safety | binds `127.0.0.1` only; checks Host and Origin; a random per-process bearer secret; accepts `application/json` only; a 32 MiB body ceiling |
-| Desktop session | `AES-256-GCM`, a 12-byte nonce and a 16-byte tag, over a length-prefixed transcript of the scheme, suite, keyId and framing; the key is `sha256(the base64 string the desktop app's native module returns)` and lives in memory only |
-
-**The model identity** is a subtle trap: models of both regions advertise the same identity `workbuddy`, while the **routes** are `workbuddy` and `workbuddy-global`. pi-ai keeps a historical thinking block only when provider, api AND model id all match, so the identity has to be shared for a transcript that crosses the region boundary — but the identity must also be a registry key in *every* region, or the international route answers every request with `Unknown provider: workbuddy`. Both halves are needed for either to work.
-
-**The upstream API is stateless**: each request must include the full conversation history. The plugin does not perform conversation compaction itself.
-
-**One more easy thing to get wrong**: `supportsImages` is a *platform* flag, not a capability — the upstream marks nearly every row `true`, including the models that cannot take an image at all. The image capability therefore has its own table, reviewed id by id; otherwise both errors are live: offering an image to a text-only model (which the provider refuses only after the message is already durable) and refusing one to a model that can take it.
-
-**And one that only bites the China edition**: the upstream's channel check reads the **opening of a message line** and refuses a line that starts with a client identity that is not theirs (`400 / 11128`, "Illegal API invocation from an unapproved channel") — and the harness system prompt opens with exactly "You are an AI agent powered by DSH." So every CN message was blocked, while the international edition never ran that check and was unaffected.
-
-There are three layers to this, and skipping any one of them brings the failure back:
-
-1. **system messages** — refused when the marker opens the first line (a line above it, or one leading space, gets through: it is a literal prefix).
-2. **assistant messages** — the same check, anchored to a line start. This case is particularly difficult to diagnose: **if an assistant response reproduces the system prompt, every later turn of that conversation is rejected** while the plugin code stays untouched. That is exactly the reported case — turn 1 fine, turn 2 (after switching INTL → CN) refused.
-3. **content shape** — `content` is either a string or an array of parts (`[{type:'text',text:…}]`), and **both** are checked. A string-only sanitizer is silently inert on the array shape.
-
-The plugin therefore rewrites that sentence to "You are an AI coding assistant.": whole-content replacement in system messages, opening-line-only in assistant messages (**mid-sentence mentions are left alone** — measured, they are not refused), **user and tool messages are never touched** (that is the human's own text, and rewriting it would corrupt the conversation), and in array content only the `text` of text parts is rewritten, preserving images and the rest of the structure. The international path benefits from it too.
-
-**The channel identity expires on its own**: the version in the client identity comes from the local desktop app, and the app updates itself (measured that evening: 5.7.6 → 5.8.4, CLI 2.156.0 → 2.161.0). The identity is therefore re-resolved every 10 minutes instead of being fixed for the lifetime of the process — otherwise the host keeps presenting a version the gateway has moved past.
-
-## Development
+The plugin uses native ESM and needs no build step. Run these commands from the source directory.
 
 ```sh
-node test/smoke.mjs     # regression cases for the pure logic
+dsh plugin --profile desktop add "file:$PWD"
+node test/smoke.mjs
+node test/host.mjs "$DSH_ROOT"
+node test/cards.mjs "$DSH_ROOT" "$HOME/.dsh/profiles/desktop/node_modules"
 ```
 
-The plugin is **plain ESM JavaScript with no build step**.
-
-**Use a `link:` dependency while developing, not a `file:` one**:
-
-```json
-"dsh-workbuddy-connect": "link:/absolute/path/接入workbuddy"
-```
-
-A `file:` dependency is *hard-linked* into `node_modules`, and an editor that replaces the file breaks the link — the change never reaches the profile. A `link:` dependency is a real symlink, so an edit is live after a page reload. Both install the same package; the difference is only this one.
-
-A change to the bundle layer (`package.json` / `cordis.patch.yml`) needs a DSH restart: a plugin is loaded at boot from `dsh.profile.bundles`, and the hot-reload receiver covers client modules, not the bundle itself.
+Set `DSH_ROOT` to the directory containing the host’s `node_modules`. Host tests use temporary accounts and simulated responses. Card tests also require desktop SlotCore and the Qoder and OpenCode plugins. Reload the local package and restart DSH after changing host code or the manifest.
 
 ## Credits and licence
 
@@ -158,8 +95,4 @@ The upstream behaviour was measured against the live deployments and cross-check
 
 Released under the [MIT](./LICENSE) licence. This repository is a community adapter with no affiliation to WorkBuddy, Tencent or DeepSeek.
 
-## Disclaimer
-
-- WorkBuddy's interface comes from the upstream: it may change, throttle or block callers at any time, which can break this plugin partly or entirely.
-- This tool is for personal study and research, driving **your own** WorkBuddy account. Do not resell it or use it beyond personal, reasonable use. By using it you accept the consequences — account limits, lost quota, service interruption — and agree to WorkBuddy's terms of service.
-- The author accepts no liability for any direct or indirect loss arising from the use or misuse of this plugin. WorkBuddy, DeepSeek and other names and trademarks mentioned here belong to their respective owners and are used only to describe compatibility.
+Use your own account and follow WorkBuddy’s terms of service. Model availability, rates and promotions are set by each service.

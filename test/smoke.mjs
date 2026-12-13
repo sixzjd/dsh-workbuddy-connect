@@ -341,13 +341,12 @@ await checkAsync('the runtime hands its data dir to the credential store', async
   assert.match(construction[1], /dataDir:\s*this\.dataDir/, 'the credential store is constructed without the runtime data dir')
 })
 
-await checkAsync('the client declares the primitives it renders with', async () => {
-  // `Button` comes from the shared package; a bundle that requires it without
-  // declaring it resolves or not depending on the host's module map.
+await checkAsync('the client declares its slots and every UI package it uses', async () => {
   const { readFileSync } = await import('node:fs')
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  const injected = manifest.dsh?.client?.inject ?? []
-  assert.ok(injected.includes('@deepseek-ai/dsh-client-ui-primitives'), 'dsh.client.inject is missing the primitives package')
+  const code = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const required = [...code.matchAll(/require\(["'](@deepseek-ai\/[^"']+)["']\)/g)].map(match => match[1])
+  assert.deepEqual(manifest.dsh.client.inject, [...new Set(['@deepseek-ai/dsh-client-ui-slots', ...required])])
 })
 
 console.log('region')
@@ -813,6 +812,32 @@ await checkAsync('a token refresh updates the active account copy too', async ()
   // The account-store copy is what resolve() reads next time: it MUST be updated.
   assert.equal((await store.accounts.active()).accessToken, 'token-refreshed',
     'the account copy was not refreshed; the next request will use the stale token')
+})
+
+await checkAsync('a late token refresh cannot undo a switch or restore a signed-out account', async () => {
+  for (const logout of [false, true]) {
+    const pending = Promise.withResolvers()
+    const started = Promise.withResolvers()
+    const store = new WorkBuddyCredentialStore({
+      variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+      refresh: async credential => {
+        if (credential.uid === 'second') return { accessToken: 'new-second', expiresInSec: 3600 }
+        started.resolve()
+        return pending.promise
+      },
+    })
+    const first = { uid: 'first', accessToken: 'old', refreshToken: 'refresh', expiresAtMs: Date.now() - 1, domain: 'www.codebuddy.cn' }
+    await store.save(first)
+    const oldRequest = store.resolve()
+    await started.promise
+    if (logout) await store.logout()
+    else await store.save({ ...first, uid: 'second', accessToken: 'second' })
+    const newRequest = logout ? undefined : store.resolve()
+    pending.resolve({ accessToken: 'new-first', expiresInSec: 3600 })
+    await oldRequest
+    if (!logout) assert.equal((await newRequest).accessToken, 'new-second')
+    assert.equal((await store.current())?.uid, logout ? undefined : 'second')
+  }
 })
 
 await checkAsync('the credential store reads the active account', async () => {

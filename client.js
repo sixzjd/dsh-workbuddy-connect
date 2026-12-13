@@ -3,13 +3,6 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     const React = require("react");
     const h = React.createElement;
-    // The plugin page's own primitives, so a contributed action is the same
-    // component, size and icon as the page's built-in Update button rather than
-    // a lookalike that drifts when the page's design changes.
-    const {
-      Button,
-      IconRefreshOutlineRegular,
-    } = require("@deepseek-ai/dsh-client-ui-primitives");
     window.__WB_ERR__ = window.__WB_ERR__ || [];
     const note = (where, error) => {
       try {
@@ -23,7 +16,6 @@ window.__ModuleLoader__.load({
     const LOGIN_PATH = `${BASE}/login`;
     const MODELS_PATH = `${BASE}/models`;
     const AUTH_PATH = `${BASE}/auth`;
-    const UPDATE_PATH = `${BASE}/update`;
     const ACCOUNTS_PATH = `${BASE}/accounts`;
     const CHECKIN_PATH = `${BASE}/checkin`;
 
@@ -99,9 +91,14 @@ window.__ModuleLoader__.load({
       retry: "重试",
       failed: "操作失败",
       signedOutHint: "登录后才会出现模型分组。",
-      sessionStale: "上游拒绝了这份凭据：桌面 App 换过会话了。点「从桌面 App 导入」重新接入，或重新登录。",
-      updateTitle: "插件更新",
-      updateHint: "git 版本可以在这里一键检查并更新到上游最新提交；DSH 自己只给官方插件显示「更新」。",
+      issues: {
+        directory: "服务商设置注册失败，已加载的模型仍可使用。",
+        registration: "模型注册失败，请重启 DSH 并检查连接器版本。",
+        loopback: "本地连接服务启动失败，请重启 DSH。",
+        upstream: "最近一次模型请求失败，请查看对话中的错误提示。",
+        status: "暂时无法读取此区域的状态，请重试。",
+      },
+      sessionStale: "登录已失效，请重新登录或从桌面 App 导入。",
       accountRestricted: "上游已限制这个账号（不是凭据问题，重新登录或重新导入都无效）。只有申诉才能解除：在 WorkBuddy 里提交反馈。",
       tabGlobal: "国际版",
       tabCN: "国内版",
@@ -178,9 +175,14 @@ window.__ModuleLoader__.load({
       retry: "Retry",
       failed: "Action failed",
       signedOutHint: "The model group appears after you sign in.",
-      sessionStale: "The upstream refused this credential — the desktop app rotated its session. Press “Import from the desktop app” again, or sign in once more.",
-      updateTitle: "Plugin update",
-      updateHint: "For a git install this checks upstream and updates to its latest commit in one click; DSH itself only shows Update for official plugins.",
+      issues: {
+        directory: "Provider settings could not be registered. Loaded models are still available.",
+        registration: "Model registration failed. Restart DSH and check the connector version.",
+        loopback: "The local connection failed to start. Restart DSH.",
+        upstream: "The last model request failed. See the conversation for details.",
+        status: "Could not read this region’s status. Try again.",
+      },
+      sessionStale: "Your session has expired. Sign in again or import from the desktop app.",
       accountRestricted: "The upstream has restricted this account — this is not a credential problem, so signing in or importing again will not help. Only an appeal lifts it: submit feedback in WorkBuddy.",
       tabGlobal: "Global",
       tabCN: "China",
@@ -221,10 +223,6 @@ window.__ModuleLoader__.load({
       .wb-badge.wb-upstream{color:var(--dsw-alias-state-business-primary,#4176e6);border-color:currentColor}
       .wb-input,.wb-button{height:30px;padding:0 10px;color:var(--dsw-alias-label-primary,#25252a);background:var(--dsw-alias-bg-layer-1,#fff);border:.5px solid var(--dsw-alias-border-l4,#d4d6db);border-radius:var(--dsw-radius-md,8px);font:inherit;font-size:13px}
       .wb-input{flex:1;min-width:160px}
-      .wb-update-action{display:inline-flex;align-items:center;gap:8px;min-width:0}
-      .wb-update-note{color:var(--dsw-alias-label-tertiary,#9a9aa3);font-size:12.5px;line-height:18px;white-space:nowrap}
-      .wb-update-note-info{color:var(--dsw-alias-state-business-primary,#4176e6)}
-      @media (max-width:720px){.wb-update-note{display:none}}
       .wb-button{cursor:pointer;white-space:nowrap}
       .wb-button:hover{background:var(--dsw-alias-interactive-bg-hover,#f1f1f3)}
       .wb-button:disabled{opacity:.5;cursor:default}
@@ -596,8 +594,11 @@ window.__ModuleLoader__.load({
       // in total" — the number a user checks before a long session.
       const creditRemaining = credits?.total ?? creditAccounts.reduce((sum, a) => sum + (Number(a.remain) || 0), 0)
 
+      if (variant?.issue === "status") return h("div", { className: "wb-error" }, L.issues.status,
+        h("button", { type: "button", className: "wb-button", onClick: () => void load() }, L.retry))
       return h(React.Fragment, null,
         h("div", null,
+          L.issues[variant?.issue] ? h("div", { className: "wb-error" }, L.issues[variant.issue]) : null,
           h("div", { className: "wb-row" },
             h("span", { className: "wb-label" }, auth?.state === "signed-in" ? L.signedIn : L.signedOut),
             auth?.state === "signed-in"
@@ -618,7 +619,7 @@ window.__ModuleLoader__.load({
                       ? h("button", { type: "button", className: "wb-button", disabled: busy, onClick: () => void importDesktop() }, L.importDesktop)
                       : null))),
           auth?.state === "signed-in" ? h("div", { className: "wb-note", style: { marginTop: 4 } },
-            [auth.domain ? `${L.domain}: ${auth.domain}` : null, auth.expiresAt ? ` · ${L.expires}: ${timeText(auth.expiresAt)}` : null].filter(Boolean).join("")) : null,
+            [auth.domain ? `${L.domain}: ${auth.domain}` : null, (auth.expiresAtMs ?? auth.expiresAt) ? ` · ${L.expires}: ${timeText(auth.expiresAtMs ?? auth.expiresAt)}` : null].filter(Boolean).join("")) : null,
           // The account area.
           //
           // Shaped after the DSH settings rows the usage dashboard uses: a title,
@@ -805,25 +806,23 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = React.useState(null)
       const [loadError, setLoadError] = React.useState(null)
       const [loading, setLoading] = React.useState(false)
-      const mounted = React.useRef(true)
-      React.useEffect(() => {
-        mounted.current = true
-        return () => { mounted.current = false }
-      }, [])
+      const loadId = React.useRef(0)
+      React.useEffect(() => () => { loadId.current++ }, [])
 
       const load = React.useCallback(async () => {
+        const requestId = ++loadId.current
         setLoading(true)
         try {
           const res = await fetch(STATUS_PATH, { headers: { accept: "application/json" } })
           if (!res.ok) throw new Error(String(res.status))
           const doc = await res.json()
-          if (!mounted.current) return
+          if (requestId !== loadId.current) return
           if (isStatus(doc)) { setStatus(doc); setLoadError(null) }
           else setLoadError(L.errorLoad)
         } catch {
-          if (mounted.current) setLoadError(L.errorLoad)
+          if (requestId === loadId.current) setLoadError(L.errorLoad)
         } finally {
-          if (mounted.current) setLoading(false)
+          if (requestId === loadId.current) setLoading(false)
         }
       }, [])
 
@@ -837,15 +836,15 @@ window.__ModuleLoader__.load({
       }, [load])
 
       const variant = status?.variants?.[active]
-      /** A tab's dot: green when that edition is signed in, amber while loading. */
-      const dotClass = v => (v?.auth?.state === "signed-in" ? "wb-dot wb-dot-on" : status === null ? "wb-dot wb-dot-load" : "wb-dot")
+      /** A tab's dot: green when that edition has usable models, amber while loading. */
+      const dotClass = v => (v?.auth?.state === "signed-in" && v.available !== false ? "wb-dot wb-dot-on" : status === null ? "wb-dot wb-dot-load" : "wb-dot")
 
       return h("div", { className: "wb-card" },
         h("style", null, css),
         h("button", { type: "button", className: "wb-head", onClick: () => setOpen((v) => !v), "aria-expanded": open },
           h("span", null,
             h("span", { className: "wb-title" }, L.title),
-            h("div", { className: "wb-sub" }, L.subtitle)),
+            h("div", { className: "wb-sub" }, L.subtitle, status?.version ? ` · v${status.version}` : null)),
           variant?.auth?.state === "signed-in"
             ? h("span", { className: "wb-badge wb-good" }, variant.auth.nickname ?? variant.displayName)
             : status
@@ -860,7 +859,7 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", role: "tab", className: "wb-tab", "aria-selected": active === "workbuddy", onClick: () => setActive("workbuddy") },
               h("span", { className: dotClass(status?.variants?.["workbuddy"]), "aria-hidden": "true" }),
               h("span", null, L.tabCN))),
-          loadError && !status ? h("div", { className: "wb-error" }, loadError, " ", h("button", { type: "button", className: "wb-button", onClick: () => void load() }, L.retry)) : null,
+          loadError ? h("div", { className: "wb-error" }, loadError, " ", h("button", { type: "button", className: "wb-button", onClick: () => void load() }, L.retry)) : null,
           status ? h(VariantSection, { key: active, provider: active, status, load, loading }) : h("div", { className: "wb-note" }, loading ? "…" : "—")) : null)
     }
 
@@ -882,11 +881,6 @@ window.__ModuleLoader__.load({
         style: { display: "flex", flexDirection: "column", gap: 6, padding: 0, listStyle: "none" },
       }, props.renderSlot(SHARED_ITEM_SLOT, {}))
     }
-
-    /** The package name this card belongs to, as the plugin page reports it. */
-    const PACKAGE_NAME = "@sixzjd/dsh-workbuddy-connect";
-    /** Names an existing profile may still declare from before the rename. */
-    const LEGACY_PACKAGE_NAMES = ["dsh-workbuddy-connect"];
 
     const inject = ["slots"]
 
