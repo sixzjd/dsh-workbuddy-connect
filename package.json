@@ -3,7 +3,7 @@
   "displayName": "workbuddy连接器",
   "description": "将 WorkBuddy（国际版 / 国内版）的模型接入 DeepSeek Harness — bring WorkBuddy (Global & CN) models into DeepSeek Harness.",
   "icon": "./assets/icon.svg",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "author": "sunzhengnan",
   "keywords": [
     "dsh-plugin",
@@ -37,7 +37,7 @@
     "LICENSE"
   ],
   "engines": {
-    "dsh": ">=0.2.0-rc.2",
+    "dsh": ">=0.2.0-rc.2 || >=0.3.0-0",
     "node": "^22.19.0 || >=24.0.0"
   },
   "license": "MIT",
