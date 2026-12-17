@@ -3,7 +3,7 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dm/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [简体中文](./README.md) | **English**
 
-Use WorkBuddy models in [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness) (DSH) with automatic daily check-ins and no API key. This release supports DSH `0.3.0-rc.1`.
+Use WorkBuddy models in [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness) (DSH) with automatic daily check-ins and no API key. This release supports DSH `0.3.0-rc.3`.
 
 You can use both editions at once. Each keeps its own accounts, model preferences and daily check-in schedule.
 
@@ -40,13 +40,13 @@ For the web app, replace `desktop` with `web`. Install the plugin separately for
 
 Sign in again or import a session to add an account. Switching accounts changes which account handles new requests.
 
-**To remove one account, delete it from the account list.** Signing out clears all accounts saved for that edition. The other edition stays signed in.
+**To remove one account, delete it from the account list.** Clear all removes every account saved for that edition. The other edition stays signed in.
 
 | Symptom | What to try |
 | --- | --- |
 | Signed in but no models appear | Check the edition and model switches, then refresh the catalog. If registration failed, restart DSH and check the plugin version. |
 | Catalog refresh failed | Keep using the existing list. Refresh again when the connection recovers to check current models and rates. |
-| Session expired | Sign in again or import the latest desktop session. |
+| Session expired | The connector first refreshes the session and retries once. If that still fails, sign in again or import the latest desktop session. |
 | Account restricted (`11140`) | Check your account in WorkBuddy and contact support if needed. |
 | Model unavailable (`11102`) | The connector retries once. If the error persists, refresh the catalog or choose another model. |
 

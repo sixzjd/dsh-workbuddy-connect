@@ -31,12 +31,12 @@ import { reasoningFields } from '../lib/thinking.js'
 import { MAX_DELIVERABLE_BODY_BYTES, createWorkBuddyShim } from '../lib/shim.js'
 import { modelIdentityKeysOf, WORKBUDDY_VARIANTS } from '../lib/variants.js'
 import { deriveAtRestKey, deriveAtRestKeyId, isEncryptedFieldWrapper, openEncryptedField } from '../lib/atrest.js'
-import { createAccountStore } from '../lib/accounts.js'
+import { createAccountStore, credentialIsExpired } from '../lib/accounts.js'
 import {
   DEFAULT_CHECKIN_MINUTE, accountTag, createCheckInStore, isPastCheckinTime,
   CheckInScheduler, isSettled, msUntilNextCheckin, normalizeCheckinMinute, utc8Date,
 } from '../lib/checkin.js'
-import { WorkBuddyCredentialStore } from '../lib/auth.js'
+import { WorkBuddyCredentialStore, WorkBuddyLoginClient } from '../lib/auth.js'
 import { writeJsonAtomic } from '../lib/auth.js'
 import { existsSync } from 'node:fs'
 import { mkdtempSync } from 'node:fs'
@@ -49,14 +49,15 @@ function makeTempDir() {
 }
 
 /** A plugin-owned credential document, in the shape the store writes. */
-function credentialDocument({ uid, nickname, domain = 'www.codebuddy.cn', accessToken, expiresAtMs }) {
+function credentialDocument({ uid, nickname, domain = 'www.codebuddy.cn', accessToken, expiresAtMs, refreshToken = `refresh-${uid}`, refreshExpiresAtMs }) {
   return {
     version: 1,
     region: domain.endsWith('workbuddy.ai') ? 'global' : 'cn',
     auth: {
       accessToken: accessToken ?? `token-${uid}`,
-      refreshToken: `refresh-${uid}`,
+      refreshToken,
       expiresAt: Math.floor((expiresAtMs ?? Date.now() + 3600_000) / 1000),
+      ...refreshExpiresAtMs === undefined ? {} : { refreshExpiresAt: Math.floor(refreshExpiresAtMs / 1000) },
       domain,
       realm: domain.endsWith('workbuddy.ai') ? 'global' : 'cn',
     },
@@ -254,14 +255,14 @@ await checkAsync('the account toolbar matches the Qoder pattern', async () => {
 })
 
 await checkAsync('the card keeps action buttons to the right of their row', async () => {
-  // Sign-out/import and catalog refresh ended up next to the label, leaving a
-  // long empty right half. They share a flex container that pushes them right.
+  // Import/refresh ended up next to the label, leaving a long empty right half.
+  // They share a flex container that pushes them right.
   const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(source, /\.wb-row-actions\{[^}]*margin-left:\s*auto/)
   // Both rows actually use it, not just an orphan CSS rule.
-  const logout = source.indexOf('L.logout')
-  assert.ok(logout !== -1 && source.slice(logout - 400, logout).includes('wb-row-actions'))
+  const importDesktop = source.indexOf('L.importDesktop)')
+  assert.ok(importDesktop !== -1 && source.slice(importDesktop - 700, importDesktop).includes('wb-row-actions'))
   const refresh = source.indexOf('L.refresh)')
   assert.ok(refresh !== -1 && source.slice(refresh - 400, refresh).includes('wb-row-actions'))
 })
@@ -706,10 +707,38 @@ await checkAsync('lists an expired account as expired rather than dropping it', 
   // to sign in again. Hiding it would make it look like it was never added.
   const dir = makeTempDir()
   const store = createAccountStore({ realm: 'cn', dataDir: dir })
-  await store.save(credentialDocument({ uid: 'uid-old', expiresAtMs: Date.now() - 3600_000 }))
+  await store.save(credentialDocument({ uid: 'uid-old', expiresAtMs: Date.now() - 3600_000, refreshToken: '' }))
   const accounts = await store.list()
   assert.equal(accounts.length, 1)
   assert.equal(accounts[0].expired, true)
+})
+await checkAsync('a past access expiry with a refresh token is not reported as expired', async () => {
+  // The access token lapsing is normal; the refresh token renews it. Calling
+  // the account expired here made a working account read as unusable.
+  const dir = makeTempDir()
+  const store = createAccountStore({ realm: 'cn', dataDir: dir })
+  await store.save(credentialDocument({ uid: 'uid-renew', expiresAtMs: Date.now() - 3600_000 }))
+  const [account] = await store.list()
+  assert.equal(account.expired, false)
+  assert.equal(credentialIsExpired({ expiresAtMs: 0, refreshToken: 'r' }), false)
+  assert.equal(credentialIsExpired({ expiresAtMs: 0, refreshToken: 'r', refreshExpiresAtMs: Date.now() + 3600_000 }), false)
+})
+await checkAsync('a past access expiry with no refresh token is expired', async () => {
+  const dir = makeTempDir()
+  const store = createAccountStore({ realm: 'cn', dataDir: dir })
+  await store.save(credentialDocument({ uid: 'uid-dead', expiresAtMs: Date.now() - 3600_000, refreshToken: '' }))
+  const [account] = await store.list()
+  assert.equal(account.expired, true)
+})
+await checkAsync('a refresh token past its own expiry is expired', async () => {
+  const dir = makeTempDir()
+  const store = createAccountStore({ realm: 'cn', dataDir: dir })
+  await store.save(credentialDocument({ uid: 'uid-refresh-old', expiresAtMs: Date.now() - 3600_000, refreshExpiresAtMs: Date.now() - 60_000 }))
+  const [account] = await store.list()
+  assert.equal(account.expired, true)
+})
+await checkAsync('a live access token is never reported as expired', async () => {
+  assert.equal(credentialIsExpired({ expiresAtMs: Date.now() + 60_000, refreshToken: '' }), false)
 })
 await checkAsync('never exposes a full token or a full uid', async () => {
   // The account list is rendered in a page, so it carries a summary, not the
@@ -840,6 +869,65 @@ await checkAsync('a late token refresh cannot undo a switch or restore a signed-
   }
 })
 
+await checkAsync('a forced refresh renews an access token that has not expired locally', async () => {
+  // A 401 can arrive while the stored expiry still looks valid (the desktop
+  // app rotated the session away). forceRefresh must not consult needsRefresh.
+  const dir = makeTempDir()
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: dir,
+    refresh: async () => { calls += 1; return { accessToken: 'token-new', refreshToken: 'refresh-new', expiresInSec: 3600 } },
+  })
+  const old = { accessToken: 'token-old', refreshToken: 'refresh', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', uid: 'uid-force', nickname: '一' }
+  await store.save(old)
+  const refreshed = await store.forceRefresh(old)
+  assert.equal(calls, 1)
+  assert.equal(refreshed.accessToken, 'token-new')
+  assert.equal((await store.current()).accessToken, 'token-new')
+  assert.equal((await store.current()).refreshToken, 'refresh-new')
+  assert.equal((await store.current()).expiresAtMs > Date.now() + 3000_000, true)
+})
+await checkAsync('concurrent forced refreshes of one credential share one call', async () => {
+  const pending = Promise.withResolvers()
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => { calls += 1; return pending.promise },
+  })
+  const old = { accessToken: 'token-old', refreshToken: 'refresh', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', uid: 'uid-share' }
+  await store.save(old)
+  const a = store.forceRefresh(old)
+  const b = store.forceRefresh(old)
+  await Promise.resolve()
+  pending.resolve({ accessToken: 'token-new', expiresInSec: 3600 })
+  const [ra, rb] = await Promise.all([a, b])
+  assert.equal(calls, 1, 'two concurrent 401s triggered two refreshes')
+  assert.equal(ra.accessToken, 'token-new')
+  assert.equal(rb.accessToken, 'token-new')
+})
+await checkAsync('a forced refresh with no refresh token is a credential failure', async () => {
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => { throw new Error('refresh must not run here') },
+  })
+  const old = { accessToken: 'token-old', refreshToken: '', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', uid: 'uid-none' }
+  await assert.rejects(() => store.forceRefresh(old), error => error.refreshFailure === 'credential')
+})
+await checkAsync('refresh failures distinguish refusal from a temporary outage', async () => {
+  for (const [kind, expected] of [['credential', 'credential'], ['transient', 'transient']]) {
+    const store = new WorkBuddyCredentialStore({
+      variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+      refresh: async () => {
+        const error = new Error('refresh failed')
+        error.refreshFailure = kind
+        throw error
+      },
+    })
+    const old = { accessToken: 'token-old', refreshToken: 'refresh', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', uid: 'uid-' + kind }
+    await store.save(old)
+    await assert.rejects(() => store.forceRefresh(old), error => error.refreshFailure === expected)
+  }
+})
 await checkAsync('the credential store reads the active account', async () => {
   // The store is what every request goes through, so activating an account has to
   // change what resolve() returns — that is the whole mechanism of a switch.
@@ -991,8 +1079,11 @@ await checkAsync('login opens the authorization page and keeps the manual link',
   // for browsers that block window.open from an async callback.
   const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(source, /window\.open\(doc\.authUrl,\s*"_blank"/, 'the authorization page is not opened automatically')
+  assert.match(source, /window\.open\("about:blank",\s*"_blank"\)/, 'the authorization page is not opened automatically')
+  assert.match(source, /popup\.location\.replace\(doc\.authUrl\)/, 'the popup is not sent to the authorization URL')
+  assert.match(source, /popup\.opener = null/, 'the authorization page keeps a handle back into DSH')
   assert.match(source, /L\.openLogin/, 'the manual link was removed')
+  assert.match(source, /L\.slowLogin/, 'the slow-login recovery hint is missing')
 })
 await checkAsync('the variant section is keyed so a pending login does not follow a tab switch', async () => {
   // Without a key React reused the same VariantSection across tabs, so an
@@ -1452,6 +1543,161 @@ await checkAsync('a withdrawn model answers 404 and names the model', async () =
     const body = await res.text()
     assert.match(body, /hy4flash-free/)
     assert.match(body, /[Ss]witch to another model/)
+  } finally {
+    await shim.close()
+  }
+})
+
+console.log('login diagnostics')
+await checkAsync('a poll diagnostic carries no token, state or cookie', async () => {
+  const secretState = 'secret-state-1234'
+  const calls = []
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, init })
+    if (String(url).includes('/auth/state')) {
+      return new Response(JSON.stringify({ code: 0, data: { state: secretState, authUrl: 'https://www.workbuddy.ai/login?state=' + secretState } }), { status: 200, headers: { 'set-cookie': 'sid=SECRETCOOKIE; Path=/' } })
+    }
+    return new Response(JSON.stringify({ code: 11217, msg: 'pending' }), { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } })
+  }
+  const login = new WorkBuddyLoginClient(fakeFetch)
+  const attempt = await login.begin('global')
+  const poll = await login.poll(attempt)
+  assert.equal(poll.status, 'pending')
+  assert.equal(poll.diagnostic.httpStatus, 200)
+  assert.equal(poll.diagnostic.contentType, 'application/json')
+  assert.equal(poll.diagnostic.code, 11217)
+  const text = JSON.stringify(poll.diagnostic)
+  assert.equal(text.includes('SECRETCOOKIE'), false)
+  assert.equal(text.includes('accessToken'), false)
+  assert.equal(text.includes(secretState), false)
+})
+await checkAsync('a poll diagnostic records a non-JSON gateway page', async () => {
+  const fakeFetch = async (url) => String(url).includes('/auth/state')
+    ? new Response(JSON.stringify({ code: 0, data: { state: 's1', authUrl: 'https://x/login' } }), { status: 200 })
+    : new Response('<html>gateway</html>', { status: 200, headers: { 'content-type': 'text/html' } })
+  const login = new WorkBuddyLoginClient(fakeFetch)
+  const attempt = await login.begin('cn')
+  const poll = await login.poll(attempt)
+  assert.equal(poll.status, 'pending')
+  assert.equal(poll.diagnostic.contentType, 'text/html')
+  assert.equal(poll.diagnostic.httpStatus, 200)
+})
+await checkAsync('the login route keeps the auth URL diagnostic bounded', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+  assert.match(source, /polls: attempt\.polls \?\? 0/)
+  assert.equal(/diagnostic.*accessToken/i.test(source), false, 'diagnostics mention the access token')
+  assert.equal(/Cookie.*diagnostic/i.test(source), false)
+})
+
+console.log('session refresh in the shim')
+async function runShimChat(options) {
+  let resolveCalls = 0
+  let forceCalls = 0
+  let chatCalls = []
+  const fresh = { accessToken: 'new', uid: 'u', region: 'cn', refreshToken: 'r', expiresAtMs: Date.now() + 3600_000 }
+  const old = { accessToken: 'old', uid: 'u', region: 'cn', refreshToken: 'r', expiresAtMs: Date.now() + 3600_000 }
+  const events = { dead: 0, fresh: 0, restricted: 0, failure: 0 }
+  const shim = createWorkBuddyShim({
+    store: {
+      resolve: async () => { resolveCalls += 1; return old },
+      forceRefresh: async (credential) => {
+        forceCalls += 1
+        if (options.refreshThrows !== undefined) throw options.refreshThrows
+        return options.refreshed ?? fresh
+      },
+    },
+    client: {
+      chatStream: async (credential) => {
+        chatCalls.push(credential.accessToken)
+        if (options.chat !== undefined) return options.chat(credential, chatCalls.length)
+        if (chatCalls.length === 1) return { ok: false, kind: 'session_dead', status: 401, message: 'session dead' }
+        return { ok: true, response: new Response('data: {"model":"m","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } }) }
+      },
+    },
+    catalog: { current: () => [], all: () => [] },
+    logger: { warn() {}, error() {}, info() {}, debug() {} },
+    prepareBody: raw => raw,
+    accountEpoch: () => 1,
+    onSessionDead: () => { events.dead += 1 },
+    onSessionFresh: () => { events.fresh += 1 },
+    onRequestFailure: () => { events.failure += 1 },
+  })
+  await shim.ready
+  try {
+    const res = await fetch(`${shim.baseUrl()}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${shim.token()}` },
+      body: JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'hi' }], stream: false }),
+    })
+    const body = await res.json()
+    return { status: res.status, body, forceCalls, chatCalls, resolveCalls, events }
+  } finally {
+    await shim.close()
+  }
+}
+await checkAsync('a 401 triggers one forced refresh and one retry, then succeeds', async () => {
+  const result = await runShimChat({})
+  assert.equal(result.forceCalls, 1)
+  assert.deepEqual(result.chatCalls, ['old', 'new'])
+  assert.equal(result.status, 200)
+  assert.equal(result.body.choices[0].message.content, 'ok')
+  assert.equal(result.events.dead, 0)
+})
+await checkAsync('a refused refresh reports an expired session instead of API key invalid', async () => {
+  const error = new Error('refresh refused')
+  error.refreshFailure = 'credential'
+  const result = await runShimChat({ refreshThrows: error })
+  assert.equal(result.forceCalls, 1)
+  assert.deepEqual(result.chatCalls, ['old'])
+  assert.equal(result.status, 409)
+  assert.equal(result.body.error.type, 'session_expired')
+  assert.equal(result.events.dead, 1)
+  assert.equal(/API key/.test(result.body.error.message), false)
+})
+await checkAsync('a second 401 after a successful refresh stops after one retry', async () => {
+  const result = await runShimChat({ chat: () => ({ ok: false, kind: 'session_dead', status: 401, message: 'session dead' }) })
+  assert.equal(result.forceCalls, 1)
+  assert.deepEqual(result.chatCalls, ['old', 'new'])
+  assert.equal(result.status, 409)
+  assert.equal(result.body.error.type, 'session_expired')
+  assert.equal(result.events.dead, 1)
+})
+await checkAsync('a temporary refresh failure does not mark the account expired', async () => {
+  const error = new Error('network down')
+  error.refreshFailure = 'transient'
+  const result = await runShimChat({ refreshThrows: error })
+  assert.equal(result.status, 502)
+  assert.equal(result.body.error.type, 'session_refresh_failed')
+  assert.equal(result.events.dead, 0)
+  assert.equal(result.events.failure, 1)
+})
+await checkAsync('other upstream failures never trigger a refresh', async () => {
+  for (const kind of ['account_restricted', 'no_such_model', 'hard_credit', 'soft_rate', 'client']) {
+    const result = await runShimChat({ chat: () => ({ ok: false, kind, status: 400, message: 'no' }) })
+    assert.equal(result.forceCalls, 0, `${kind} triggered a refresh`)
+    assert.deepEqual(result.chatCalls, ['old'])
+  }
+})
+await checkAsync('a session_dead without a forceRefresh method stays a plain 401', async () => {
+  // Backwards compatibility: an older store or a test double without the new
+  // method must not crash the request path.
+  const shim = createWorkBuddyShim({
+    store: { resolve: async () => ({ accessToken: 'old', uid: 'u', region: 'cn' }) },
+    client: { chatStream: async () => ({ ok: false, kind: 'session_dead', status: 401, message: 'session dead' }) },
+    catalog: { current: () => [], all: () => [] },
+    logger: { warn() {}, error() {}, info() {}, debug() {} },
+    prepareBody: raw => raw,
+  })
+  await shim.ready
+  try {
+    const res = await fetch(`${shim.baseUrl()}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${shim.token()}` },
+      body: JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'hi' }], stream: false }),
+    })
+    assert.equal(res.status, 401)
+    assert.equal((await res.json()).error.type, 'session_dead')
   } finally {
     await shim.close()
   }

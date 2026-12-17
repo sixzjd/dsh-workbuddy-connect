@@ -3,7 +3,7 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dm/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [English](./README.en.md) | **简体中文**
 
-在 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）里使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.1`。
+在 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）里使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.3`。
 
 国际版和国内版可以同时使用，各自保存账号、模型开关和签到设置。
 
@@ -40,13 +40,13 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 
 再次登录或导入即可添加账号。在账号列表中切换后，新请求会使用选中的账号。国内版和国际版的账号分开管理。
 
-**只想移除一个账号时，请使用账号列表中的删除操作。** “退出登录”会清除当前版本的所有已保存账号，另一版本不受影响。
+**只想移除一个账号时，请使用账号列表中的删除操作。** “清除全部”会清除当前版本的所有已保存账号，另一版本不受影响。
 
 | 遇到的情况 | 建议操作 |
 | --- | --- |
 | 已登录，找不到模型 | 检查当前版本和模型开关，再点“刷新目录”。如果卡片提示注册失败，重启 DSH 并检查插件版本。 |
 | 目录刷新失败 | 可以继续使用已有列表。网络恢复后重新刷新，确认模型和倍率。 |
-| 登录已失效 | 重新授权，或从桌面 App 导入最新登录状态。 |
+| 登录已失效 | 插件会先自动续期并重试一次；仍然失败时，重新授权或从桌面 App 导入最新登录状态。 |
 | 账号受限（`11140`） | 在 WorkBuddy 查看账号状态，必要时提交反馈。 |
 | 模型暂不可用（`11102`） | 插件会自动重试一次。仍然失败时，刷新目录或换一个模型。 |
 

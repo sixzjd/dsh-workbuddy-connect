@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { inflateSync } from 'node:zlib'
 
 const root = resolve(new URL('..', import.meta.url).pathname)
 const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
@@ -80,6 +81,89 @@ check('the artwork carries no decorative frame', () => {
   // dark theme. This guards against re-importing the bordered original.
   assert.equal(/<rect[^>]*\brx=/.test(svg), false, 'a rounded rect layer came back')
   assert.equal(svg.includes('<rect'), false, 'a rect layer came back')
+})
+
+/** Alpha bounding box of an 8-bit RGBA, non-interlaced PNG, decoded directly. */
+function alphaBounds(bytes) {
+  const width = bytes.readUInt32BE(16)
+  const height = bytes.readUInt32BE(20)
+  const colorType = bytes[25]
+  assert.equal(colorType, 6, `expected RGBA for the alpha check, got colour type ${colorType}`)
+  assert.equal(bytes[24], 8, `expected 8-bit channels, got depth ${bytes[24]}`)
+  assert.equal(bytes[28], 0, 'interlaced PNG is not supported by this check')
+  const chunks = []
+  for (let pos = 8; pos < bytes.length;) {
+    const length = bytes.readUInt32BE(pos)
+    const type = bytes.toString('ascii', pos + 4, pos + 8)
+    if (type === 'IDAT') chunks.push(bytes.subarray(pos + 8, pos + 8 + length))
+    pos += 12 + length
+  }
+  const raw = inflateSync(Buffer.concat(chunks))
+  const stride = width * 4
+  assert.equal(raw.length, (stride + 1) * height, 'PNG data length does not match its dimensions')
+  let previous = Buffer.alloc(stride)
+  let minX = width, maxX = -1, minY = height, maxY = -1
+  let visible = 0
+  let neutralVisible = 0
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (stride + 1)]
+    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)))
+    for (let i = 0; i < stride; i += 1) {
+      const left = i >= 4 ? line[i - 4] : 0
+      const up = previous[i]
+      const upLeft = i >= 4 ? previous[i - 4] : 0
+      let predictor = 0
+      if (filter === 1) predictor = left
+      else if (filter === 2) predictor = up
+      else if (filter === 3) predictor = (left + up) >> 1
+      else if (filter === 4) {
+        const p = left + up - upLeft
+        const pa = Math.abs(p - left)
+        const pb = Math.abs(p - up)
+        const pc = Math.abs(p - upLeft)
+        predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft
+      } else assert.equal(filter, 0, `unexpected PNG filter ${filter}`)
+      line[i] = (line[i] + predictor) & 255
+    }
+    for (let x = 0; x < width; x += 1) {
+      const alpha = line[x * 4 + 3]
+      if (alpha === 0) continue
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+      if (alpha > 16) {
+        visible += 1
+        const r = line[x * 4]
+        const g = line[x * 4 + 1]
+        const b = line[x * 4 + 2]
+        if (Math.max(r, g, b) - Math.min(r, g, b) <= 20) neutralVisible += 1
+      }
+    }
+    previous = line
+  }
+  return { width, height, minX, maxX, minY, maxY, visible, neutralVisible }
+}
+
+check('the artwork fills about 94% of the square width', () => {
+  // The mark used to leave a wide transparent margin because the source's
+  // light-grey rounded frame was carried into the alpha channel: the alpha
+  // bbox claimed 86-93% while the actual green ink was only about 66-70% wide.
+  // The frame is now removed, so the visible ink itself is what fills the
+  // canvas: about 94% wide and 64% tall (the mark is wider than tall).
+  const bounds = alphaBounds(readFileSync(resolve(root, 'assets/icon.png')))
+  const widthPercent = (bounds.maxX - bounds.minX + 1) / bounds.width * 100
+  const heightPercent = (bounds.maxY - bounds.minY + 1) / bounds.height * 100
+  assert.ok(widthPercent >= 92 && widthPercent <= 97, `artwork width is ${widthPercent.toFixed(1)}% of the canvas`)
+  assert.ok(heightPercent >= 60 && heightPercent <= 68, `artwork height is ${heightPercent.toFixed(1)}% of the canvas`)
+  // The frame was grey; almost nothing neutral may remain visible. Count only
+  // clearly visible pixels (alpha > 16) so antialiased edge samples that are
+  // nearly transparent do not trip this.
+  assert.ok(bounds.neutralVisible <= 100, `${bounds.neutralVisible} neutral visible pixels remain (grey frame remnant)`)
+  // No edge of the canvas may carry visible artwork: a mark touching the edge
+  // would read as a cropped or framed icon in the round slot.
+  assert.ok(bounds.minX > 0 && bounds.minY > 0, 'artwork touches the top or left edge')
+  assert.ok(bounds.maxX < bounds.width - 1 && bounds.maxY < bounds.height - 1, 'artwork touches the bottom or right edge')
 })
 
 console.log('dsh requirements')

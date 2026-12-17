@@ -26,12 +26,14 @@ window.__ModuleLoader__.load({
       importDesktop: "从桌面 App 导入",
       signInHint: "点击后在新标签页打开 WorkBuddy 授权页，完成登录后回到这里。",
       waiting: "等待授权中…",
+      slowLogin: "等待较久？如果授权页只显示一串 JSON，请点“打开授权页面”重新打开同一链接，或重新登录。",
+      diagnostic: "诊断",
+      polls: "次轮询",
       openLogin: "打开授权页面",
       signedIn: "已登录",
       signedOut: "未登录",
-      logout: "退出登录",
       nickname: "账号",
-      expires: "凭据有效期",
+      expires: "访问令牌有效期",
       domain: "域",
       catalog: "模型目录",
       catalogLive: "实时列表",
@@ -110,12 +112,14 @@ window.__ModuleLoader__.load({
       importDesktop: "Import from the desktop app",
       signInHint: "Opens the WorkBuddy authorization page in a new tab; come back here when it is done.",
       waiting: "waiting for authorization…",
+      slowLogin: "Taking a while? If the authorization page only shows raw JSON, open the same link again below or sign in again.",
+      diagnostic: "Diagnostic",
+      polls: "polls",
       openLogin: "Open the authorization page",
       signedIn: "Signed in",
       signedOut: "Signed out",
-      logout: "Sign out",
       nickname: "Account",
-      expires: "Credential expires",
+      expires: "Access token expires",
       domain: "Domain",
       catalog: "Model catalog",
       catalogLive: "live list",
@@ -453,6 +457,9 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = React.useState(null)
       const [query, setQuery] = React.useState("")
       const [login, setLogin] = React.useState(null)
+      const [slow, setSlow] = React.useState(false)
+      const [loginInfo, setLoginInfo] = React.useState(null)
+      const loginWindow = React.useRef(null)
       const mounted = React.useRef(true)
       React.useEffect(() => {
         mounted.current = true
@@ -496,11 +503,19 @@ window.__ModuleLoader__.load({
           if (!mounted.current) return
           if (doc?.status === "pending" && doc.authUrl) {
             setLogin({ url: doc.authUrl, state: doc.state })
-            // Open the authorization page straight away. The link below stays
-            // in the card as a fallback: a browser may block window.open from
-            // an async callback, and the human should still be able to finish.
+            setSlow(false)
+            setLoginInfo(null)
+            // Open the authorization page straight away, keeping the window
+            // handle so a finished attempt can close it. The opener is cut
+            // before navigating so the page cannot reach back into DSH. The
+            // link below stays as a fallback when a popup is blocked.
             try {
-              window.open(doc.authUrl, "_blank", "noopener,noreferrer")
+              const popup = window.open("about:blank", "_blank")
+              if (popup) {
+                loginWindow.current = popup
+                try { popup.opener = null } catch {}
+                popup.location.replace(doc.authUrl)
+              }
             } catch {
               // A blocked popup is not a failed login — the link remains.
             }
@@ -539,6 +554,12 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (!login) return undefined
         let cancelled = false
+        const slowTimer = setTimeout(() => { if (!cancelled && mounted.current) setSlow(true) }, 20_000)
+        const closeWindow = () => {
+          const popup = loginWindow.current
+          loginWindow.current = null
+          try { popup?.close?.() } catch {}
+        }
         const timer = setInterval(async () => {
           try {
             const res = await fetch(LOGIN_PATH, {
@@ -549,10 +570,13 @@ window.__ModuleLoader__.load({
             if (!res.ok) throw new Error(String(res.status))
             const doc = await res.json()
             if (cancelled || !mounted.current) return
+            if (doc?.diagnostic) setLoginInfo(doc.diagnostic)
             if (doc?.status === "complete") {
+              closeWindow()
               setLogin(null)
               await load()
             } else if (doc?.status === "error") {
+              closeWindow()
               setLogin(null)
               setNotice(doc.error ?? L.failed)
             }
@@ -560,8 +584,15 @@ window.__ModuleLoader__.load({
             // A transient poll failure is not a failed login: keep polling.
           }
         }, 2500)
-        return () => { cancelled = true; clearInterval(timer) }
+        return () => { cancelled = true; clearTimeout(slowTimer); clearInterval(timer) }
       }, [login, provider, status, load])
+      // Leaving the card (or switching editions) abandons the attempt: do not
+      // leave its authorization window orphaned behind the settings page.
+      React.useEffect(() => () => {
+        const popup = loginWindow.current
+        loginWindow.current = null
+        try { popup?.close?.() } catch {}
+      }, [])
 
       const auth = variant?.auth
       const catalog = variant?.catalog
@@ -607,7 +638,6 @@ window.__ModuleLoader__.load({
             h("div", { className: "wb-row-actions" },
               auth?.state === "signed-in"
                 ? h(React.Fragment, null,
-                    h("button", { type: "button", className: "wb-button", disabled: busy, onClick: () => void post(AUTH_PATH, { action: "logout", provider }, status.authKey) }, L.logout),
                     // The desktop app can rotate its session behind the plugin's
                     // back, so this stays reachable while signed in.
                     variant?.desktopAvailable === true
@@ -738,9 +768,13 @@ window.__ModuleLoader__.load({
           auth?.sessionStale === true && !auth?.accountRestricted ? h("div", { className: "wb-error", style: { marginTop: 4 } }, L.sessionStale) : null,
           auth?.state !== "signed-in" ? h("div", { className: "wb-note", style: { marginTop: 4 } }, L.signedOutHint) : null,
           auth?.reason ? h("div", { className: "wb-error", style: { marginTop: 4 } }, auth.reason) : null,
-          login ? h("div", { className: "wb-row", style: { marginTop: 8 } },
-            h("span", { className: "wb-note" }, L.waiting),
-            h("a", { className: "wb-link", href: login.url, target: "_blank", rel: "noreferrer" }, L.openLogin)) : null),
+          login ? h("div", { style: { marginTop: 8 } },
+            h("div", { className: "wb-row" },
+              h("span", { className: "wb-note" }, L.waiting),
+              h("a", { className: "wb-link", href: login.url, target: "_blank", rel: "noreferrer" }, L.openLogin)),
+            slow ? h("div", { className: "wb-note", style: { marginTop: 4 } }, L.slowLogin) : null,
+            slow && loginInfo ? h("div", { className: "wb-note", style: { marginTop: 2 } },
+              `${L.diagnostic}: HTTP ${loginInfo.httpStatus ?? "—"} · ${loginInfo.contentType || "—"}${loginInfo.code === undefined ? "" : ` · code ${loginInfo.code}`} · ${loginInfo.polls ?? 0} ${L.polls}`) : null) : null),
         variant?.auth?.state === "signed-in" ? h("div", null,
           h("div", { className: "wb-row" },
             h("span", { className: "wb-label" }, L.catalog),
