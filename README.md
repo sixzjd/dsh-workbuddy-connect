@@ -10,7 +10,7 @@
 | 版本 | DSH 中的服务商 ID | 站点 |
 | --- | --- | --- |
 | 国际版 | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
-| 国内版 | `workbuddy` | [codebuddy.cn](https://www.codebuddy.cn) |
+| 国内版 | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
 > 12-13实测：国际版 Deepseek-V4.1-Flash 与 Hy4 flash 限免，国内版 Hy4 flash 限免。
 
@@ -25,7 +25,7 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 使用 Web 版时，把 `desktop` 换成 `web`。各个 profile 独立安装。
 
 1. 完全退出并重新打开 DSH，进入 **设置 → 插件设置 → WorkBuddy**。
-2. 选择 **国际版** 或 **国内版**，点击 **登录 WorkBuddy**，在浏览器中完成授权。如果本机的 WorkBuddy 桌面端已登录，也可以选择 **从桌面 App 导入**。
+2. 选择 **国际版** 或 **国内版**，点击 **登录 WorkBuddy**，在浏览器中完成授权。建议为每个账号单独完成浏览器授权。**从桌面 App 导入** 会尝试续期，可能使桌面端退出登录。
 3. 回到 DSH，等模型目录刷新后，在会话的模型选择器里打开对应的 WorkBuddy 分组。
 
 ## 选模型、查额度
@@ -38,7 +38,7 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 
 ## 管理账号
 
-再次登录或导入即可添加账号。在账号列表中切换后，新请求会使用选中的账号。国内版和国际版的账号分开管理。
+DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其他配置复制登录文件，轮换后旧令牌会失效。再次登录或导入即可添加账号。在账号列表中切换后，新请求会使用选中的账号。国内版和国际版的账号分开管理。
 
 **只想移除一个账号时，请使用账号列表中的删除操作。** “清除全部”会清除当前版本的所有已保存账号，另一版本不受影响。
 

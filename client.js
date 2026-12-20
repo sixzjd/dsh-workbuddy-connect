@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
       title: "WorkBuddy",
       subtitle: "接入 WorkBuddy 模型（国际版 / 国内版）。",
       signIn: "登录 WorkBuddy",
-      importDesktop: "从桌面 App 导入",
+      importDesktop: "从桌面 App 导入（可能使 App 退出登录）",
       signInHint: "点击后在新标签页打开 WorkBuddy 授权页，完成登录后回到这里。",
       waiting: "等待授权中…",
       slowLogin: "等待较久？如果授权页只显示一串 JSON，请点“打开授权页面”重新打开同一链接，或重新登录。",
@@ -68,6 +68,8 @@ window.__ModuleLoader__.load({
       checkInError: "签到失败",
       removeAccount: "移除",
       accountExpired: "已过期",
+      accountRevoked: "需重新登录",
+      mismatch: "浏览器返回了其他账号，未改动已保存的账号。请重新发起登录，在隐私窗口打开授权链接并选择原账号。",
       accountActive: "当前",
       accountsCurrent: "当前账号",
       addAccount: "添加账号",
@@ -100,7 +102,8 @@ window.__ModuleLoader__.load({
         upstream: "最近一次模型请求失败，请查看对话中的错误提示。",
         status: "暂时无法读取此区域的状态，请重试。",
       },
-      sessionStale: "登录已失效，请重新登录或从桌面 App 导入。",
+      sessionStale: "登录已失效，请重新登录这个账号，或切换到其他已保存的账号。",
+      loginSuperseded: "账号已更改，本次登录结果未应用。",
       accountRestricted: "上游已限制这个账号（不是凭据问题，重新登录或重新导入都无效）。只有申诉才能解除：在 WorkBuddy 里提交反馈。",
       tabGlobal: "国际版",
       tabCN: "国内版",
@@ -109,7 +112,7 @@ window.__ModuleLoader__.load({
       title: "WorkBuddy",
       subtitle: "WorkBuddy models (Global / CN) in DSH.",
       signIn: "Sign in to WorkBuddy",
-      importDesktop: "Import from the desktop app",
+      importDesktop: "Import from desktop (may sign the app out)",
       signInHint: "Opens the WorkBuddy authorization page in a new tab; come back here when it is done.",
       waiting: "waiting for authorization…",
       slowLogin: "Taking a while? If the authorization page only shows raw JSON, open the same link again below or sign in again.",
@@ -154,6 +157,8 @@ window.__ModuleLoader__.load({
       checkInError: "Check-in failed",
       removeAccount: "Remove",
       accountExpired: "expired",
+      accountRevoked: "sign in again",
+      mismatch: "The browser returned a different account. Nothing was changed. Start again and open the authorization link in a private window for the original account.",
       accountActive: "active",
       accountsCurrent: "Active account",
       addAccount: "Add account",
@@ -186,7 +191,8 @@ window.__ModuleLoader__.load({
         upstream: "The last model request failed. See the conversation for details.",
         status: "Could not read this region’s status. Try again.",
       },
-      sessionStale: "Your session has expired. Sign in again or import from the desktop app.",
+      sessionStale: "Your session has expired. Sign in again for this account, or switch to another saved account.",
+      loginSuperseded: "The account changed, so this login result was not applied.",
       accountRestricted: "The upstream has restricted this account — this is not a credential problem, so signing in or importing again will not help. Only an appeal lifts it: submit feedback in WorkBuddy.",
       tabGlobal: "Global",
       tabCN: "China",
@@ -245,8 +251,22 @@ window.__ModuleLoader__.load({
          dashboard plugin): title + description on the left, one control right. */
       .wb-account-block{margin-top:2px}
       .wb-checkin{margin-top:6px;border-top:.5px solid var(--dsw-alias-border-l2,#dedee3);padding-top:4px}
-      .wb-checkin-log{display:flex;align-items:center;gap:8px;padding:3px 0}
-      .wb-checkin-logs{max-height:160px;overflow-y:auto}
+      .wb-checkin-logs{max-height:180px;overflow-y:auto;container-type:inline-size;min-width:0}
+      .wb-checkin-entry+.wb-checkin-entry{border-top:.5px solid var(--dsw-alias-border-l2,#dedee3)}
+      .wb-checkin-log{display:grid;grid-template-columns:132px minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:6px 4px;line-height:18px}
+      .wb-checkin-log time{white-space:nowrap;font-variant-numeric:tabular-nums}
+      .wb-checkin-log .wb-account-name{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .wb-checkin-log .wb-badge{justify-self:end;line-height:16px}
+      .wb-checkin-entry summary{cursor:pointer;list-style:none}
+      .wb-checkin-entry summary::-webkit-details-marker{display:none}
+      .wb-checkin-entry summary .wb-badge{color:var(--dsw-alias-state-error-primary,#bd4747)}
+      .wb-checkin-entry summary .wb-badge:after{content:"";display:inline-block;width:5px;height:5px;margin:0 1px 3px 7px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
+      .wb-checkin-entry[open] summary .wb-badge:after{transform:rotate(225deg);margin-bottom:0}
+      .wb-checkin-detail{padding:0 4px 8px;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}
+      @container (max-width:365px){
+        .wb-checkin-log{grid-template-columns:minmax(0,1fr) auto;row-gap:0}
+        .wb-checkin-log time{grid-column:1/-1}
+      }
       .wb-account-label{display:flex;align-items:center;gap:6px}
       .wb-config-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:.5px solid var(--dsw-alias-border-l2,#dedee3)}
       .wb-config-label{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -320,7 +340,22 @@ window.__ModuleLoader__.load({
       if (log.status === "already-claimed") return L.checkInAlready
       if (log.status === "no-campaign") return L.checkInNoCampaign
       if (log.status === "before-window") return L.checkInBefore
-      return `${L.checkInError}: ${log.message ?? ""}`.slice(0, 60)
+      return /12153|refresh token revoked|sign.in was revoked|invalid_grant|session_expired/i.test(log.message ?? "")
+        ? L.accountRevoked : L.checkInError
+    }
+    const checkInRow = (log) => {
+      const name = log.account?.nickname || log.account?.uidShort || "—"
+      const failed = log.status === "error" && !!log.message
+      const stamp = new Date(log.timestamp).toLocaleString("zh-CN", {
+        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit",
+        minute: "2-digit", second: "2-digit", hour12: false,
+      })
+      const line = h(failed ? "summary" : "div", { className: "wb-checkin-log" },
+        h("time", { className: "wb-note" }, stamp),
+        h("span", { className: "wb-account-name", title: name }, name),
+        h("span", { className: `wb-badge${log.status === "claimed" ? " wb-free" : ""}` }, checkInStatusText(log)))
+      return h(failed ? "details" : "div", { key: log.id, className: "wb-checkin-entry" }, line,
+        failed ? h("div", { className: "wb-note wb-checkin-detail" }, log.message) : null)
     }
 
     const isStatus = (value) => typeof value === "object" && value !== null && !Array.isArray(value) && value.status === "ok"
@@ -459,7 +494,6 @@ window.__ModuleLoader__.load({
       const [login, setLogin] = React.useState(null)
       const [slow, setSlow] = React.useState(false)
       const [loginInfo, setLoginInfo] = React.useState(null)
-      const loginWindow = React.useRef(null)
       const mounted = React.useRef(true)
       React.useEffect(() => {
         mounted.current = true
@@ -489,14 +523,14 @@ window.__ModuleLoader__.load({
       }, [load])
 
       /** Begin the device-authorization flow and start polling for its outcome. */
-      const beginLogin = React.useCallback(async () => {
+      const beginLogin = React.useCallback(async (expectedHash) => {
         setBusy(true)
         setNotice(null)
         try {
           const res = await fetch(LOGIN_PATH, {
             method: "POST",
             headers: { "content-type": "application/json", "x-dsh-workbuddy-connect-key": status?.loginKey ?? "" },
-            body: JSON.stringify({ action: "begin", provider }),
+            body: JSON.stringify({ action: "begin", provider, expectedHash }),
           })
           if (!res.ok) throw new Error(String(res.status))
           const doc = await res.json()
@@ -505,17 +539,11 @@ window.__ModuleLoader__.load({
             setLogin({ url: doc.authUrl, state: doc.state })
             setSlow(false)
             setLoginInfo(null)
-            // Open the authorization page straight away, keeping the window
-            // handle so a finished attempt can close it. The opener is cut
-            // before navigating so the page cannot reach back into DSH. The
-            // link below stays as a fallback when a popup is blocked.
+            // Open the authorization page straight away. The link below stays
+            // in the card as a fallback: a browser may block window.open from
+            // an async callback, and the human should still be able to finish.
             try {
-              const popup = window.open("about:blank", "_blank")
-              if (popup) {
-                loginWindow.current = popup
-                try { popup.opener = null } catch {}
-                popup.location.replace(doc.authUrl)
-              }
+              window.open(doc.authUrl, "_blank", "noopener,noreferrer")
             } catch {
               // A blocked popup is not a failed login — the link remains.
             }
@@ -554,13 +582,12 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (!login) return undefined
         let cancelled = false
+        let pollInFlight = false
         const slowTimer = setTimeout(() => { if (!cancelled && mounted.current) setSlow(true) }, 20_000)
-        const closeWindow = () => {
-          const popup = loginWindow.current
-          loginWindow.current = null
-          try { popup?.close?.() } catch {}
-        }
         const timer = setInterval(async () => {
+          // A slow poll must not overlap the next tick: one state, one request.
+          if (pollInFlight) return
+          pollInFlight = true
           try {
             const res = await fetch(LOGIN_PATH, {
               method: "POST",
@@ -572,27 +599,23 @@ window.__ModuleLoader__.load({
             if (cancelled || !mounted.current) return
             if (doc?.diagnostic) setLoginInfo(doc.diagnostic)
             if (doc?.status === "complete") {
-              closeWindow()
               setLogin(null)
               await load()
-            } else if (doc?.status === "error") {
-              closeWindow()
+            } else if (doc?.status === "superseded") {
               setLogin(null)
-              setNotice(doc.error ?? L.failed)
+              setNotice(L.loginSuperseded)
+            } else if (doc?.status === "error") {
+              setLogin(null)
+              setNotice(doc.error === "account_mismatch" ? L.mismatch : doc.error ?? L.failed)
             }
           } catch {
             // A transient poll failure is not a failed login: keep polling.
+          } finally {
+            pollInFlight = false
           }
         }, 2500)
         return () => { cancelled = true; clearTimeout(slowTimer); clearInterval(timer) }
       }, [login, provider, status, load])
-      // Leaving the card (or switching editions) abandons the attempt: do not
-      // leave its authorization window orphaned behind the settings page.
-      React.useEffect(() => () => {
-        const popup = loginWindow.current
-        loginWindow.current = null
-        try { popup?.close?.() } catch {}
-      }, [])
 
       const auth = variant?.auth
       const catalog = variant?.catalog
@@ -631,9 +654,9 @@ window.__ModuleLoader__.load({
         h("div", null,
           L.issues[variant?.issue] ? h("div", { className: "wb-error" }, L.issues[variant.issue]) : null,
           h("div", { className: "wb-row" },
-            h("span", { className: "wb-label" }, auth?.state === "signed-in" ? L.signedIn : L.signedOut),
+            h("span", { className: "wb-label" }, auth?.sessionStale ? L.accountRevoked : auth?.state === "signed-in" ? L.signedIn : L.signedOut),
             auth?.state === "signed-in"
-              ? h("span", { className: "wb-badge wb-good" }, auth.nickname ?? variant?.appName)
+              ? h("span", { className: auth?.sessionStale ? "wb-badge" : "wb-badge wb-good" }, auth.nickname ?? variant?.appName)
               : null,
             h("div", { className: "wb-row-actions" },
               auth?.state === "signed-in"
@@ -648,7 +671,7 @@ window.__ModuleLoader__.load({
                     variant?.desktopAvailable === true
                       ? h("button", { type: "button", className: "wb-button", disabled: busy, onClick: () => void importDesktop() }, L.importDesktop)
                       : null))),
-          auth?.state === "signed-in" ? h("div", { className: "wb-note", style: { marginTop: 4 } },
+          auth?.state === "signed-in" && !auth?.sessionStale ? h("div", { className: "wb-note", style: { marginTop: 4 } },
             [auth.domain ? `${L.domain}: ${auth.domain}` : null, (auth.expiresAtMs ?? auth.expiresAt) ? ` · ${L.expires}: ${timeText(auth.expiresAtMs ?? auth.expiresAt)}` : null].filter(Boolean).join("")) : null,
           // The account area.
           //
@@ -671,7 +694,7 @@ window.__ModuleLoader__.load({
           h("div", { className: "wb-account-block" },
             h("div", { className: "wb-row wb-row-nowrap" },
               h("span", { className: "wb-label wb-account-label" },
-                h("span", { className: "wb-dot wb-dot-on", "aria-hidden": "true" }),
+                h("span", { className: auth?.sessionStale ? "wb-dot" : "wb-dot wb-dot-on", "aria-hidden": "true" }),
                 L.accounts),
               accounts.length > 0
                 ? h(Dropdown, {
@@ -680,7 +703,7 @@ window.__ModuleLoader__.load({
                     disabled: busy,
                     options: accounts.map((account) => ({
                       value: account.hash,
-                      label: `${account.nickname ?? account.uidShort}${account.expired ? ` · ${L.accountExpired}` : ""}`,
+                      label: `${account.nickname ?? account.uidShort}${account.revoked ? ` · ${L.accountRevoked}` : account.expired ? ` · ${L.accountExpired}` : ""}`,
                     })),
                     onChange: (hash) => void switchAccount(hash),
                   })
@@ -690,8 +713,8 @@ window.__ModuleLoader__.load({
                   type: "button",
                   className: "wb-button",
                   disabled: busy,
-                  onClick: () => void beginLogin(),
-                }, L.addAccount),
+                  onClick: () => void beginLogin(auth?.sessionStale ? accounts.find(a => a.active)?.hash : undefined),
+                }, auth?.sessionStale ? L.signIn : L.addAccount),
                 accounts.length > 0
                   ? h("button", {
                       type: "button",
@@ -708,7 +731,7 @@ window.__ModuleLoader__.load({
                       onClick: () => void clearAccounts(),
                     }, L.clearAll)
                   : null)),
-            h("div", { className: "wb-note", style: { margin: "4px 0 0" } }, L.addAccountHint)),
+            h("div", { className: "wb-note", style: { margin: "4px 0 0" } }, auth?.sessionStale ? L.sessionStale : L.addAccountHint)),
           // Daily check-in, in the same settings-row shape Qoder uses. The
           // schedule is opt-in: no claim is made until the user enables it.
           auth?.state === "signed-in" ? h("div", { className: "wb-checkin" },
@@ -756,16 +779,13 @@ window.__ModuleLoader__.load({
                         onClick: () => void post(CHECKIN_PATH, { action: "clear-logs", provider }, status?.checkInKey),
                       }, L.checkInClear))),
                   h("div", { className: "wb-checkin-logs" },
-                    checkIn.record.logs.slice(0, 5).map((log) => h("div", { key: log.id, className: "wb-checkin-log" },
-                      h("span", { className: "wb-note" }, new Date(log.timestamp).toLocaleString("zh-CN", { hour12: false })),
-                      h("span", { className: `wb-badge${log.status === "claimed" ? " wb-free" : ""}` }, checkInStatusText(log)),
-                      h("span", { className: "wb-account-name" }, log.account?.nickname ?? log.account?.uidShort ?? "")))))
+                    checkIn.record.logs.slice(0, 5).map(checkInRow)))
               : null)
           : null,
           auth?.accountRestricted ? h("div", { className: "wb-error", style: { marginTop: 4 } },
             L.accountRestricted,
             h("div", { className: "wb-note", style: { marginTop: 2 } }, String(auth.accountRestricted))) : null,
-          auth?.sessionStale === true && !auth?.accountRestricted ? h("div", { className: "wb-error", style: { marginTop: 4 } }, L.sessionStale) : null,
+
           auth?.state !== "signed-in" ? h("div", { className: "wb-note", style: { marginTop: 4 } }, L.signedOutHint) : null,
           auth?.reason ? h("div", { className: "wb-error", style: { marginTop: 4 } }, auth.reason) : null,
           login ? h("div", { style: { marginTop: 8 } },

@@ -10,7 +10,7 @@ You can use both editions at once. Each keeps its own accounts, model preference
 | Edition | DSH provider ID | Site |
 | --- | --- | --- |
 | Global | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
-| China | `workbuddy` | [codebuddy.cn](https://www.codebuddy.cn) |
+| China | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
 > On December 13, 2026, Deepseek-V4.1-Flash and Hy4 flash were free for a limited time in the Global edition, and Hy4 flash was free for a limited time in the China edition.
 

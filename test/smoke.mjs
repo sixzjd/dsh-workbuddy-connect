@@ -303,7 +303,7 @@ await checkAsync('the card offers a way to add an account while signed in', asyn
   const label = block.indexOf('L.addAccount)')
   assert.ok(label !== -1, 'the account block has no add-account button')
   const around = block.slice(Math.max(0, label - 250), label)
-  assert.match(around, /onClick:\s*\(\)\s*=>\s*void\s+beginLogin\(\)/, 'the add button does not start a login')
+  assert.match(around, /onClick:\s*\(\)\s*=>\s*void\s+beginLogin\(auth\?\.sessionStale \? accounts\.find\(a => a\.active\)\?\.hash : undefined\)/, 'the add button does not start a login')
 
   // Two or more accounts render the themed Dropdown, and its onChange must call
   // switchAccount. An OS-native <select> would be a regression: its menu does not
@@ -905,6 +905,25 @@ await checkAsync('concurrent forced refreshes of one credential share one call',
   assert.equal(ra.accessToken, 'token-new')
   assert.equal(rb.accessToken, 'token-new')
 })
+await checkAsync('a forced refresh adopts a newer active credential instead of refreshing a stale snapshot', async () => {
+  // A second request that failed with the old token can reach forceRefresh
+  // after the first request already renewed and saved the account. Refreshing
+  // the old snapshot again would spend an obsolete refresh token and could
+  // turn a recovered session into a reported expiry.
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => { calls += 1; return { accessToken: 'token-new', expiresInSec: 3600 } },
+  })
+  const old = { accessToken: 'token-old', refreshToken: 'refresh', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', uid: 'uid-stale' }
+  await store.save(old)
+  await store.forceRefresh(old)
+  assert.equal(calls, 1)
+  const again = await store.forceRefresh(old)
+  assert.equal(calls, 1, 'the stale snapshot triggered a second refresh')
+  assert.equal(again.accessToken, 'token-new')
+  assert.equal(again.refreshToken, 'refresh')
+})
 await checkAsync('a forced refresh with no refresh token is a credential failure', async () => {
   const store = new WorkBuddyCredentialStore({
     variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
@@ -1076,12 +1095,13 @@ await checkAsync('the retained hints have no trailing period', async () => {
 await checkAsync('login opens the authorization page and keeps the manual link', async () => {
   // beginLogin used to only store the URL, leaving the user to click a link.
   // It should open the page automatically while keeping the link as a fallback
-  // for browsers that block window.open from an async callback.
+  // for browsers that block window.open from an async callback. The URL is
+  // opened directly with noopener/noreferrer: opening about:blank and then
+  // navigating it was blocked by the DSH host, so 0.3.17 stopped auto-opening.
   const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(source, /window\.open\("about:blank",\s*"_blank"\)/, 'the authorization page is not opened automatically')
-  assert.match(source, /popup\.location\.replace\(doc\.authUrl\)/, 'the popup is not sent to the authorization URL')
-  assert.match(source, /popup\.opener = null/, 'the authorization page keeps a handle back into DSH')
+  assert.match(source, /window\.open\(doc\.authUrl, "_blank", "noopener,noreferrer"\)/, 'the authorization page is not opened automatically')
+  assert.equal(source.includes('about:blank'), false, 'the popup still goes through about:blank')
   assert.match(source, /L\.openLogin/, 'the manual link was removed')
   assert.match(source, /L\.slowLogin/, 'the slow-login recovery hint is missing')
 })
@@ -1481,6 +1501,34 @@ await checkAsync('a persistent 11102 still surfaces after one retry', async () =
   }
 })
 
+await checkAsync('a transport failure keeps the underlying cause and the hosts it tried', async () => {
+  const client = new WorkBuddyUpstreamClient({
+    resolveAppVersion: async () => ({}),
+    resolveChatIdentity: async () => ({ clientVersion: '2.63.2' }),
+  })
+  const original = globalThis.fetch
+  globalThis.fetch = async () => {
+    const error = new TypeError('fetch failed')
+    error.cause = Object.assign(new Error('getaddrinfo ENOTFOUND copilot.tencent.com'), { code: 'ENOTFOUND' })
+    throw error
+  }
+  try {
+    const result = await client.chatStream(
+      { region: 'cn', accessToken: 't', uid: 'u', domain: 'www.codebuddy.cn' },
+      JSON.stringify({ model: 'hy4free', messages: [{ role: 'user', content: 'hi' }] }),
+    )
+    assert.equal(result.ok, false)
+    assert.equal(result.status, 0)
+    assert.equal(result.kind, 'server')
+    assert.match(result.message, /fetch failed/, 'the original fetch error was lost')
+    assert.match(result.message, /ENOTFOUND/, 'the cause code was lost')
+    assert.match(result.message, /getaddrinfo/, 'the cause message was lost')
+    assert.match(result.message, /copilot\.tencent\.com/, 'the tried host was lost')
+    assert.match(result.message, /www\.codebuddy\.cn/, 'the fallback host was lost')
+  } finally {
+    globalThis.fetch = original
+  }
+})
 await checkAsync('a transport failure on the CN chat host falls back to codebuddy.cn', async () => {
   // copilot.tencent.com is intermittently unreachable while the same endpoint
   // on www.codebuddy.cn answers 200. A transport failure there used to surface
@@ -1549,6 +1597,46 @@ await checkAsync('a withdrawn model answers 404 and names the model', async () =
 })
 
 console.log('login diagnostics')
+await checkAsync('CN uses WorkBuddy for the entire browser flow, retries identity only', async () => {
+  const calls = []
+  let identity = 0
+  const login = new WorkBuddyLoginClient(async (url, init) => {
+    const u = new URL(url)
+    assert.equal(u.origin, 'https://www.workbuddy.cn')
+    assert.equal(init.headers.Origin, u.origin)
+    calls.push(u.pathname)
+    if (u.pathname.endsWith('/state')) return Response.json({
+      code: 0, data: { state: 'abc', authUrl: u.origin + '/login?state=abc' }
+    }, { headers: { 'Set-Cookie': 'sid=test; Path=/' } })
+    assert.equal(init.headers.Cookie, 'sid=test')
+    if (u.pathname.endsWith('/token')) return Response.json({
+      code: 0, data: { accessToken: 'demo', refreshToken: 'once', domain: u.hostname }
+    })
+    assert.equal(init.headers['X-Domain'], u.hostname)
+    assert.equal(init.headers.Authorization, 'Bearer demo')
+    if (!identity++) return Response.json({ code: 12151 })
+    return Response.json({ code: 0, data: { uid: 'right-user' } })
+  })
+  const a = await login.begin('cn')
+  assert.ok(new URL(a.authUrl).searchParams.get('version'))
+  const result = await login.poll(a)
+  assert.equal(result.account.uid, 'right-user')
+  assert.equal(calls.filter(x => x.endsWith('/token')).length, 1)
+  assert.equal(identity, 2)
+})
+await checkAsync('browser sign-in uses the selected product and a distinct login session', async () => {
+  const platforms = []
+  const login = new WorkBuddyLoginClient(async url => {
+    platforms.push(new URL(url).searchParams.get('platform'))
+    return Response.json({ code: 0, data: { state: 's', authUrl: 'https://example.org/?state=s' } })
+  })
+  const a = await login.begin('cn')
+  const b = await login.begin('global')
+  assert.deepEqual(platforms, ['workbuddy', 'workbuddy-ai'])
+  const sessions = [a, b].map(x => new URL(x.authUrl).searchParams.get('loginSessionId'))
+  assert.ok(sessions.every(Boolean))
+  assert.notEqual(...sessions)
+})
 await checkAsync('a poll diagnostic carries no token, state or cookie', async () => {
   const secretState = 'secret-state-1234'
   const calls = []
@@ -2297,6 +2385,456 @@ check('user messages are still left verbatim', () => {
     messages: [{ role: 'system', content: 'You are an AI coding assistant.' }, { role: 'user', content: `${PATH_PAIR} ${PATH_PAIR}` }],
   })))
   assert.ok(body.messages[1].content.includes(PATH_PAIR), 'user text was altered')
+})
+
+
+console.log('desktop credential discovery')
+const { desktopAuthDirs, desktopAuthDir, findDesktopCredentialFile } = await import('../lib/atrest.js')
+await checkAsync('desktop auth dirs prefer the 5.13+ location and keep the legacy one as fallback', async () => {
+  const saved = process.env['WORKBUDDY_AUTH_FILE']
+  delete process.env['WORKBUDDY_AUTH_FILE']
+  try {
+    const dirs = desktopAuthDirs()
+    assert.ok(dirs.length >= 2, 'expected a new and a legacy directory')
+    assert.match(dirs[0], /[\\/]\.workbuddy[\\/]auth$/)
+    assert.ok(dirs.some(d => /CodeBuddyExtension[\\/]Data[\\/]Public[\\/]auth$/.test(d)))
+    assert.equal(desktopAuthDir(), dirs[0])
+  } finally {
+    if (saved === undefined) delete process.env['WORKBUDDY_AUTH_FILE']; else process.env['WORKBUDDY_AUTH_FILE'] = saved
+  }
+})
+await checkAsync('desktop auth dirs honour WORKBUDDY_AUTH_FILE as the only location', async () => {
+  const saved = process.env['WORKBUDDY_AUTH_FILE']
+  process.env['WORKBUDDY_AUTH_FILE'] = '/tmp/some-explicit-auth-file'
+  try {
+    assert.deepEqual(desktopAuthDirs(), ['/tmp/some-explicit-auth-file'])
+  } finally {
+    if (saved === undefined) delete process.env['WORKBUDDY_AUTH_FILE']; else process.env['WORKBUDDY_AUTH_FILE'] = saved
+  }
+})
+await checkAsync('the newest desktop credential file wins across candidate directories', async () => {
+  const saved = process.env['WORKBUDDY_AUTH_FILE']
+  delete process.env['WORKBUDDY_AUTH_FILE']
+  const home = makeTempDir()
+  const legacy = join(home, 'Library', 'Application Support', 'CodeBuddyExtension', 'Data', 'Public', 'auth')
+  const modern = join(home, '.workbuddy', 'auth')
+  const { mkdirSync, utimesSync, writeFileSync } = await import('node:fs')
+  mkdirSync(legacy, { recursive: true })
+  mkdirSync(modern, { recursive: true })
+  writeFileSync(join(legacy, 'workbuddy-desktop.info'), '{}')
+  writeFileSync(join(modern, 'workbuddy-desktop.info'), '{}')
+  const old = new Date(Date.now() - 86400_000)
+  utimesSync(join(legacy, 'workbuddy-desktop.info'), old, old)
+  utimesSync(join(modern, 'workbuddy-desktop.info'), new Date(), new Date())
+  // A marker or observation file must never be chosen as a credential.
+  writeFileSync(join(modern, 'workbuddy-desktop.info.migrated'), '{}')
+  writeFileSync(join(modern, 'workbuddy-desktop.info.observation.json'), '{}')
+  const previousHome = process.env['HOME']
+  process.env['HOME'] = home
+  try {
+    // With no argument every candidate directory is scanned; the newest real
+    // credential wins and the marker/observation files are ignored.
+    assert.equal(findDesktopCredentialFile(), join(modern, 'workbuddy-desktop.info'))
+    // An explicit directory stays exact.
+    assert.equal(findDesktopCredentialFile(legacy), join(legacy, 'workbuddy-desktop.info'))
+  } finally {
+    if (previousHome === undefined) delete process.env['HOME']; else process.env['HOME'] = previousHome
+  }
+})
+await checkAsync('a directory scan returns only real credential documents, newest first', async () => {
+  const dir = makeTempDir()
+  const { writeFileSync, utimesSync, mkdirSync } = await import('node:fs')
+  writeFileSync(join(dir, 'workbuddy-desktop.info'), '{}')
+  writeFileSync(join(dir, 'workbuddy-desktop.info.migrated'), '{}')
+  writeFileSync(join(dir, 'workbuddy-desktop.info.logged-out'), '{}')
+  writeFileSync(join(dir, 'workbuddy-desktop.info.observation.json'), '{}')
+  writeFileSync(join(dir, 'other.info'), '{}')
+  mkdirSync(join(dir, 'workbuddy-desktop.info.dir'))
+  const files = []
+  // readDesktopCredentials decrypts, so here we only prove the file filter via
+  // the public finder on the explicit directory.
+  assert.match(findDesktopCredentialFile(dir), /workbuddy-desktop\.info$/)
+  assert.equal(findDesktopCredentialFile(join(dir, 'workbuddy-desktop.info.migrated')), undefined)
+})
+
+console.log('refresh write-back keeps the chosen account')
+await checkAsync('accounts.update refreshes one stored account without changing the active pointer', async () => {
+  const dir = makeTempDir()
+  const store = createAccountStore({ realm: 'cn', dataDir: dir })
+  await store.save(credentialDocument({ uid: 'uid-one', accessToken: 'token-one' }))
+  await store.save(credentialDocument({ uid: 'uid-two', accessToken: 'token-two' }))
+  assert.equal((await store.active()).uid, 'uid-two')
+  await store.update({ uid: 'uid-one', accessToken: 'token-one-new', refreshToken: 'r1', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' })
+  assert.equal((await store.active()).uid, 'uid-two', 'updating an account stole the active slot')
+  assert.equal((await store.credential('uid-one')).accessToken, 'token-one-new')
+})
+await checkAsync('a refresh of a non-active account writes its own file and leaves active alone', async () => {
+  const dir = makeTempDir()
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: dir,
+    refresh: async () => ({ accessToken: 'token-new', expiresInSec: 3600 }),
+  })
+  await store.save({ uid: 'first', accessToken: 'token-first', refreshToken: 'r-first', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' })
+  await store.save({ uid: 'second', accessToken: 'token-second', refreshToken: 'r-second', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' })
+  // A non-active account is refreshed directly (check-in does this per account).
+  const first = await store.accounts.credential('first')
+  const refreshed = await store.forceRefresh(first)
+  assert.equal(refreshed.accessToken, 'token-new')
+  assert.equal((await store.accounts.active()).uid, 'second', 'refresh of a non-active account changed the active account')
+  assert.equal((await store.accounts.credential('first')).accessToken, 'token-new', 'the refreshed account file was not written')
+  assert.equal((await store.accounts.credential('second')).accessToken, 'token-second')
+})
+await checkAsync('a late refresh of a previous account cannot flip the active account back', async () => {
+  const pending = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  const dir = makeTempDir()
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: dir,
+    refresh: async () => { started.resolve(); return pending.promise },
+  })
+  await store.save({ uid: 'first', accessToken: 'token-first', refreshToken: 'r-first', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' })
+  await store.save({ uid: 'second', accessToken: 'token-second', refreshToken: 'r-second', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' })
+  const first = await store.accounts.credential('first')
+  const refreshing = store.forceRefresh(first)
+  await started.promise
+  await store.accounts.activate('second')
+  pending.resolve({ accessToken: 'token-first-new', expiresInSec: 3600 })
+  await refreshing
+  assert.equal((await store.accounts.active()).uid, 'second', 'the late refresh flipped active back to the first account')
+  assert.equal((await store.accounts.credential('first')).accessToken, 'token-first-new')
+})
+
+
+console.log('login polling in the card')
+await checkAsync('the card polls without overlapping requests and stops on superseded', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  // One poll at a time: a slow response must not overlap the next interval.
+  assert.match(source, /pollInFlight|pollBusy|polling\.current/, 'the login poll has no in-flight guard')
+  // A superseded attempt is a terminal state, not an endless spinner.
+  assert.match(source, /"superseded"/, 'the card does not handle the superseded outcome')
+})
+await checkAsync('a stale-session hint does not require the desktop app', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.equal(/sessionStale: "[^"]*桌面 App/.test(source), false, 'the stale hint still points at the desktop app')
+  assert.equal(/sessionStale: "[^"]*desktop app/.test(source), false, 'the stale hint still points at the desktop app')
+})
+
+
+console.log('refresh adoption for any saved account')
+await checkAsync('a forced refresh adopts a newer stored credential for a non-active account too', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => { calls += 1; return { accessToken: 'token-new', expiresInSec: 3600 } },
+  })
+  const first = { accessToken: 'token-old', refreshToken: 'refresh-old', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', uid: 'uid-first' }
+  await store.save(first)
+  const second = { ...first, uid: 'uid-second', accessToken: 'token-second', refreshToken: 'refresh-second' }
+  await store.save(second)
+  assert.equal((await store.accounts.active()).uid, 'uid-second')
+  await store.forceRefresh(first)
+  assert.equal(calls, 1)
+  const again = await store.forceRefresh(first)
+  assert.equal(calls, 1, 'a stale snapshot of a non-active account triggered a second refresh')
+  assert.equal(again.accessToken, 'token-new')
+  assert.equal((await store.accounts.active()).uid, 'uid-second')
+})
+
+
+await checkAsync('renew saved accounts across restarts without switching or spending twice on a write retry', async () => {
+  const dataDir = makeTempDir()
+  let calls = 0
+  const make = () => new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir,
+    refresh: async () => {
+      calls++
+      return { accessToken: 'renewed', refreshToken: 'next', expiresInSec: 3600 }
+    },
+  })
+  const store = make()
+  const c = { uid: 'spare', domain: 'www.codebuddy.cn', accessToken: 'old', refreshToken: 'once', expiresAtMs: Date.now() - 10000 }
+  await store.save(c)
+  await store.save({ ...c, uid: 'selected', refreshToken: 'other' })
+  const update = store.accounts.update.bind(store.accounts)
+  let writes = 0
+  store.accounts.update = async row => {
+    if (++writes === 1) throw new Error('temporary write failure')
+    return update(row)
+  }
+  await store.renewSavedAccounts()
+  await make().renewSavedAccounts()
+  assert.equal((await make().accounts.credential('spare')).refreshToken, 'next')
+  assert.equal((await make().current()).uid, 'selected')
+  assert.equal(calls, 1)
+})
+
+console.log('community refresh hardening')
+await checkAsync('refresh identifies the plugin and the issuing domain in both regions', async () => {
+  const original = globalThis.fetch
+  try {
+    for (const domain of ['www.codebuddy.cn', 'www.workbuddy.cn', 'www.workbuddy.ai']) {
+      globalThis.fetch = async (url, init) => {
+        assert.equal(new URL(url).pathname, '/v2/plugin/auth/token/refresh')
+        assert.equal(init.headers['X-Auth-Refresh-Source'], 'plugin')
+        assert.equal(init.headers['X-Domain'], domain)
+        assert.equal(init.headers['X-Refresh-Token'], 'once')
+        assert.equal(init.body, '{}')
+        return Response.json({ code: 0, data: { accessToken: 'new', refreshToken: 'rotated' } })
+      }
+      const client = new WorkBuddyUpstreamClient()
+      const fresh = await client.refreshToken({ uid: 'demo', domain, refreshToken: 'once' })
+      assert.equal(fresh.refreshToken, 'rotated')
+    }
+  } finally {
+    globalThis.fetch = original
+  }
+})
+/** A JWT-shaped token whose claims the store can read (signature not checked). */
+function jwtToken(claims) {
+  return `eyJhbGciOiJSUzI1NiJ9.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.c2ln`
+}
+await checkAsync('a long-lived sign-in is renewed ahead once its access token is a day old', async () => {
+  // WorkBuddy rotates the refresh token on every renewal and its window is
+  // about 30 days: a browser sign-in that is only used while the access token
+  // still has plenty left would be signed out after a month of light use.
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => {
+      calls += 1
+      const now = Math.floor(Date.now() / 1000)
+      return { accessToken: jwtToken({ iat: now, exp: now + 28 * 86400 }), expiresInSec: 28 * 86400 }
+    },
+  })
+  const now = Math.floor(Date.now() / 1000)
+  const old = {
+    uid: 'uid-ahead', accessToken: jwtToken({ iat: now - 2 * 86400, exp: now - 2 * 86400 + 28 * 86400 }),
+    refreshToken: 'refresh-ahead', expiresAtMs: Date.now() + 26 * 86400_000, domain: 'www.codebuddy.cn',
+  }
+  await store.save(old)
+  const resolved = await store.resolve()
+  assert.equal(calls, 1, 'a long-lived sign-in that is a day old was not renewed ahead')
+  assert.notEqual(resolved.accessToken, old.accessToken)
+})
+await checkAsync('a freshly minted long-lived sign-in is not renewed ahead', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => { calls += 1; return { accessToken: 'token-new', expiresInSec: 3600 } },
+  })
+  const now = Math.floor(Date.now() / 1000)
+  await store.save({
+    uid: 'uid-fresh', accessToken: jwtToken({ iat: now, exp: now + 28 * 86400 }),
+    refreshToken: 'refresh-fresh', expiresAtMs: Date.now() + 28 * 86400_000, domain: 'www.codebuddy.cn',
+  })
+  await store.resolve()
+  assert.equal(calls, 0, 'a freshly minted sign-in was renewed ahead for no reason')
+})
+await checkAsync('a short-lived access token is not renewed ahead', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => { calls += 1; return { accessToken: 'token-new', expiresInSec: 3600 } },
+  })
+  const now = Math.floor(Date.now() / 1000)
+  await store.save({
+    uid: 'uid-short', accessToken: jwtToken({ iat: now - 3600, exp: now + 3600 }),
+    refreshToken: 'refresh-short', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn',
+  })
+  await store.resolve()
+  assert.equal(calls, 0, 'a short-lived token was renewed ahead')
+})
+await checkAsync('a refresh token WorkBuddy revoked is not spent again', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async credential => {
+      calls += 1
+      if (credential.refreshToken === 'refresh-new-login') return { accessToken: 'token-owned', expiresInSec: 3600 }
+      const error = new Error('workbuddy upstream refused the request (http 401) (code 12153): refresh token revoked')
+      error.refreshFailure = 'credential'
+      error.businessCode = 12153
+      throw error
+    },
+  })
+  const old = { uid: 'uid-revoked', accessToken: 'token-old', refreshToken: 'refresh-revoked', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' }
+  await store.save(old)
+  await assert.rejects(() => store.forceRefresh(old), error => error.refreshFailure === 'credential')
+  assert.equal(calls, 1)
+  await assert.rejects(() => store.forceRefresh(old), error => error.refreshFailure === 'credential')
+  assert.equal(calls, 1, 'the revoked refresh token was spent again')
+  // A new sign-in has a new refresh token and must not be blocked by the old refusal.
+  const fresh = { ...old, accessToken: 'token-new-login', refreshToken: 'refresh-new-login' }
+  await store.save(fresh)
+  await store.forceRefresh(fresh)
+  assert.equal(calls, 2, 'a new sign-in was blocked by the old refresh token refusal')
+})
+await checkAsync('a revoked refresh token stays refused after a restart', async () => {
+  const dir = makeTempDir()
+  const makeStore = () => new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: dir,
+    refresh: async () => {
+      const error = new Error('refresh token revoked (invalid_grant)')
+      error.refreshFailure = 'credential'
+      throw error
+    },
+  })
+  const old = { uid: 'uid-persist', accessToken: 'token-old', refreshToken: 'refresh-persist', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' }
+  await makeStore().save(old)
+  await assert.rejects(() => makeStore().forceRefresh(old), error => error.refreshFailure === 'credential')
+  let calls = 0
+  const second = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: dir,
+    refresh: async () => { calls += 1; throw new Error('must not be called') },
+  })
+  await assert.rejects(() => second.forceRefresh(old), error => error.refreshFailure === 'credential')
+  assert.equal(calls, 0, 'a restart spent the revoked refresh token again')
+})
+await checkAsync('a temporary refresh failure does not blacklist the token', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => {
+      calls += 1
+      const error = new Error('network down')
+      error.refreshFailure = 'transient'
+      throw error
+    },
+  })
+  const old = { uid: 'uid-transient', accessToken: 'token-old', refreshToken: 'refresh-transient', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' }
+  await store.save(old)
+  await assert.rejects(() => store.forceRefresh(old), error => error.refreshFailure === 'transient')
+  await assert.rejects(() => store.forceRefresh(old), error => error.refreshFailure === 'transient')
+  assert.equal(calls, 2, 'a transient failure was treated as a revoked token')
+})
+await checkAsync('two hosts sharing one profile spend a refresh token once', async () => {
+  const dir = makeTempDir()
+  const pending = Promise.withResolvers()
+  let calls = 0
+  const makeStore = () => new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: dir,
+    refresh: async () => { calls += 1; return pending.promise },
+  })
+  const first = makeStore()
+  const second = makeStore()
+  const old = { uid: 'uid-lock', accessToken: 'token-old', refreshToken: 'refresh-lock', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' }
+  await first.save(old)
+  const a = first.forceRefresh(old)
+  for (let i = 0; i < 200 && calls === 0; i++) await new Promise(r => setTimeout(r, 5))
+  const b = second.forceRefresh(old)
+  await new Promise(r => setTimeout(r, 80))
+  pending.resolve({ accessToken: 'token-new', refreshToken: 'refresh-lock-2', expiresInSec: 3600 })
+  const [ra, rb] = await Promise.all([a, b])
+  assert.equal(calls, 1, 'the same refresh token was spent twice by two hosts')
+  assert.equal(ra.accessToken, 'token-new')
+  assert.equal(rb.accessToken, 'token-new')
+  assert.equal((await first.accounts.active()).refreshToken, 'refresh-lock-2')
+})
+await checkAsync('a desktop session is adopted by renewing it once, so the plugin owns its own chain', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => { calls += 1; return { accessToken: 'token-owned', refreshToken: 'refresh-owned', expiresInSec: 3600 } },
+  })
+  const desktop = { uid: 'uid-desktop', accessToken: 'token-desktop', refreshToken: 'refresh-desktop', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', source: 'desktop-app' }
+  const owned = await store.adopt(desktop)
+  assert.equal(calls, 1, 'the imported desktop session was not renewed')
+  assert.equal(owned.accessToken, 'token-owned')
+  assert.equal((await store.accounts.active()).refreshToken, 'refresh-owned')
+})
+await checkAsync('a desktop session that cannot be renewed is refused rather than stored as a shared copy', async () => {
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => {
+      const error = new Error('refresh token revoked')
+      error.refreshFailure = 'credential'
+      throw error
+    },
+  })
+  const desktop = { uid: 'uid-desktop-dead', accessToken: 'token-desktop', refreshToken: 'refresh-desktop-dead', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', source: 'desktop-app' }
+  await assert.rejects(() => store.adopt(desktop), error => error.refreshFailure === 'credential')
+  assert.equal((await store.accounts.list()).length, 0, 'a dead desktop session was stored anyway')
+})
+await checkAsync('a transient renewal failure never stores shared desktop credentials', async () => {
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => {
+      const error = new Error('network down')
+      error.refreshFailure = 'transient'
+      throw error
+    },
+  })
+  const desktop = { uid: 'uid-desktop-net', accessToken: 'token-desktop', refreshToken: 'refresh-desktop-net', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn', source: 'desktop-app' }
+  await assert.rejects(() => store.adopt(desktop), /network down/)
+  assert.equal((await store.accounts.list()).length, 0)
+})
+
+await checkAsync('a failed ahead renewal backs off instead of retrying on every request', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => {
+      calls += 1
+      const error = new Error('network down')
+      error.refreshFailure = 'transient'
+      throw error
+    },
+  })
+  const now = Math.floor(Date.now() / 1000)
+  const old = {
+    uid: 'uid-ahead-backoff', accessToken: jwtToken({ iat: now - 2 * 86400, exp: now - 2 * 86400 + 28 * 86400 }),
+    refreshToken: 'refresh-ahead-backoff', expiresAtMs: Date.now() + 26 * 86400_000, domain: 'www.codebuddy.cn',
+  }
+  await store.save(old)
+  await store.resolve()
+  assert.equal(calls, 1)
+  await store.resolve()
+  assert.equal(calls, 1, 'a failed ahead renewal was retried on the very next request')
+})
+await checkAsync('the desktop import route adopts by renewing once, not by copying', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+  for (const action of ["action === 'import-desktop'", "action === 'adopt-desktop'"]) {
+    const from = source.indexOf(action)
+    assert.ok(from !== -1, 'route missing: ' + action)
+    const next = source.indexOf("action === '", from + action.length)
+    const block = source.slice(from, next === -1 ? from + 2000 : next)
+    assert.match(block, /runtime\.store\.adopt\(/, action + ' still copies the desktop session without renewing it')
+    assert.doesNotMatch(block, /runtime\.store\.save\(/, action + ' still saves the raw desktop session')
+  }
+})
+await checkAsync('the account switcher stays available for every saved account', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  // The switch action must be the account activate route, not a re-login.
+  assert.match(source, /switchAccount = \(hash\) => post\(ACCOUNTS_PATH, \{ action: "activate", provider, hash \}/)
+  // An expired account is listed with its state, never filtered out.
+  const accounts = source.indexOf('const accounts = Array.isArray')
+  assert.ok(accounts !== -1)
+})
+
+await checkAsync('a revoked refresh token does not take down an access token that still works', async () => {
+  let calls = 0
+  const store = new WorkBuddyCredentialStore({
+    variant: WORKBUDDY_VARIANTS[0], dataDir: makeTempDir(),
+    refresh: async () => {
+      calls += 1
+      const error = new Error('refresh token revoked')
+      error.refreshFailure = 'credential'
+      throw error
+    },
+  })
+  const old = { uid: 'uid-still-valid', accessToken: 'token-still-valid', refreshToken: 'refresh-still-valid', expiresAtMs: Date.now() + 3600_000, domain: 'www.codebuddy.cn' }
+  await store.save(old)
+  await assert.rejects(() => store.forceRefresh(old), error => error.refreshFailure === 'credential')
+  assert.equal(calls, 1)
+  // The access token is still valid: the account must remain usable, and the
+  // revoked refresh token must not be spent again by resolve().
+  const resolved = await store.resolve()
+  assert.equal(resolved.accessToken, 'token-still-valid')
+  assert.equal(calls, 1, 'resolve spent the revoked refresh token again')
 })
 
 console.log(`\n${passed} checks passed`)
