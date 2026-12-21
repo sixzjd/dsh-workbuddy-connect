@@ -1,9 +1,9 @@
 # DSH WorkBuddy Connect
 
-[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dm/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [简体中文](./README.md) | **English**
 
-Use WorkBuddy models in [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness) (DSH) with automatic daily check-ins and no API key. This release supports DSH `0.3.0-rc.3`.
+Use WorkBuddy models in [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness) (DSH) with automatic daily check-ins and no API key. This release supports DSH `0.3.0-rc.4`.
 
 You can use both editions at once. Each keeps its own accounts, model preferences and daily check-in schedule.
 

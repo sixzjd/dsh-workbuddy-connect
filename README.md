@@ -1,9 +1,9 @@
 # DSH WorkBuddy Connect
 
-[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dm/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [English](./README.en.md) | **简体中文**
 
-在 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）里使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.3`。
+在 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）里使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.4`。
 
 国际版和国内版可以同时使用，各自保存账号、模型开关和签到设置。
 
