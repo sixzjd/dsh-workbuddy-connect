@@ -1,7 +1,7 @@
 # DSH WorkBuddy Connect
 
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[English](./README.en.md) | **简体中文**
+[English](https://github.com/sixzjd/dsh-workbuddy-connect/blob/main/README.en.md) | **简体中文**
 
 在 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）里使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.4`。
 
@@ -93,6 +93,6 @@ node test/cards.mjs "$DSH_ROOT" "$HOME/.dsh/profiles/desktop/node_modules"
 - [corrinehu/dsh-workbuddy-connect](https://github.com/corrinehu/dsh-workbuddy-connect)（MIT）——请求头的取值
 - [ardeyouxipianyi/workbuddy2api-hub](https://github.com/ardeyouxipianyi/workbuddy2api-hub)——上游请求形态与模型目录
 
-本项目按 [MIT](./LICENSE) 许可发布。本仓库与 WorkBuddy、腾讯、DeepSeek 官方均无关联，是社区适配器——非官方实现。
+本项目按 [MIT](https://github.com/sixzjd/dsh-workbuddy-connect/blob/main/LICENSE) 许可发布。本仓库与 WorkBuddy、腾讯、DeepSeek 官方均无关联，是社区适配器——非官方实现。
 
 请使用自己的账号，并遵守 WorkBuddy 的服务条款。模型、活动和额度以对应服务的实际信息为准。

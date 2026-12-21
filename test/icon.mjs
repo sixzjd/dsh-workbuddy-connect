@@ -132,8 +132,11 @@ function alphaBounds(bytes) {
       if (x > maxX) maxX = x
       if (y < minY) minY = y
       if (y > maxY) maxY = y
-      if (alpha > 16) {
-        visible += 1
+      if (alpha > 16) visible += 1
+      // A grey frame remnant is opaque; faint neutral samples left by
+      // downscaling antialiased edges are not a frame. Count neutral pixels
+      // only above a clearly visible alpha so the check stays meaningful.
+      if (alpha > 64) {
         const r = line[x * 4]
         const g = line[x * 4 + 1]
         const b = line[x * 4 + 2]
@@ -145,20 +148,22 @@ function alphaBounds(bytes) {
   return { width, height, minX, maxX, minY, maxY, visible, neutralVisible }
 }
 
-check('the artwork fills about 94% of the square width', () => {
+check('the artwork fills about 89% of the square width', () => {
   // The mark used to leave a wide transparent margin because the source's
   // light-grey rounded frame was carried into the alpha channel: the alpha
   // bbox claimed 86-93% while the actual green ink was only about 66-70% wide.
   // The frame is now removed, so the visible ink itself is what fills the
-  // canvas: about 94% wide and 64% tall (the mark is wider than tall).
+  // canvas: about 89% wide and 60% tall (the mark is wider than tall). The
+  // artwork was scaled down slightly from 95%/65% so it breathes inside the
+  // 36px SVG viewBox in the plugin detail page.
   const bounds = alphaBounds(readFileSync(resolve(root, 'assets/icon.png')))
   const widthPercent = (bounds.maxX - bounds.minX + 1) / bounds.width * 100
   const heightPercent = (bounds.maxY - bounds.minY + 1) / bounds.height * 100
-  assert.ok(widthPercent >= 92 && widthPercent <= 97, `artwork width is ${widthPercent.toFixed(1)}% of the canvas`)
-  assert.ok(heightPercent >= 60 && heightPercent <= 68, `artwork height is ${heightPercent.toFixed(1)}% of the canvas`)
+  assert.ok(widthPercent >= 87 && widthPercent <= 92, `artwork width is ${widthPercent.toFixed(1)}% of the canvas`)
+  assert.ok(heightPercent >= 58 && heightPercent <= 64, `artwork height is ${heightPercent.toFixed(1)}% of the canvas`)
   // The frame was grey; almost nothing neutral may remain visible. Count only
-  // clearly visible pixels (alpha > 16) so antialiased edge samples that are
-  // nearly transparent do not trip this.
+  // clearly visible pixels (alpha > 64) so faint neutral samples left by
+  // downscaling antialiased edges do not read as a grey frame.
   assert.ok(bounds.neutralVisible <= 100, `${bounds.neutralVisible} neutral visible pixels remain (grey frame remnant)`)
   // No edge of the canvas may carry visible artwork: a mark touching the edge
   // would read as a cropped or framed icon in the round slot.
