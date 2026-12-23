@@ -3,7 +3,7 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [English](https://github.com/sixzjd/dsh-workbuddy-connect/blob/main/README.en.md) | **简体中文**
 
-在 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）里使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.4`。
+[<img src="https://cdn.simpleicons.org/github/0969da" width="18" height="18" alt="GitHub" align="absmiddle"> 本项目](https://github.com/sixzjd/dsh-workbuddy-connect)可使 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.4`。
 
 国际版和国内版可以同时使用，各自保存账号、模型开关和签到设置。
 
@@ -12,11 +12,13 @@
 | 国际版 | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
 | 国内版 | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
-> 12-13实测：国际版 Deepseek-V4.1-Flash 与 Hy4 flash 限免，国内版 Hy4 flash 限免。
+> 2026-12-24 实测：国际版 Deepseek-V4.1-Flash, Hy4 flash, Kimi_K3.2-Flash 限免，国内版 Hy4 flash 限免。
+>
+> 2026-12-24：（npm冷却一天才能下载） 提前祝大家圣诞节快乐！
 
 ## 安装与登录
 
-需要 DSH `0.2.0-rc.2` 或更高版本，以及 Node.js `^22.19.0` 或 `>=24.0.0`。推荐通过 npm 安装，方便在 DSH 里检查更新。
+需要 DSH `0.2.0-rc.2` 或更高版本，以及 Node.js `^22.19.0` 或 `>=24.0.0`。推荐通过 npm 安装，方便在 DSH 桌面端检查更新。
 
 ```sh
 dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
@@ -70,6 +72,10 @@ DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其�
 插件在本机启动仅监听回环地址的服务，负责把 DSH 的请求转换为 WorkBuddy 接受的格式，并将流式回复送回会话。对话内容、所选附件和认证信息会发送到对应版本的 WorkBuddy 服务。DSH 的 pi-ai 适配器只使用本地服务的临时密钥。
 
 默认数据目录为 `<profile>/.dsh-workbuddy-connect/`。其中 `accounts/` 和凭据文件保存登录信息，`state/` 缓存模型目录和版本信息，设置与签到记录单独保存。可通过 `DSH_WORKBUDDY_DATA_DIR` 指定目录。反馈问题时请隐去凭据、账号和对话内容。
+
+## 问题反馈
+
+遇到问题或有功能建议，欢迎到 [提交 Issue](https://github.com/sixzjd/dsh-workbuddy-connect)。 提交前建议先搜索已有 Issue，反馈时请附上插件版本、DSH 版本、复现步骤和脱敏后的日志；请勿公开凭据、账号或对话内容。
 
 ## 本地开发
 
