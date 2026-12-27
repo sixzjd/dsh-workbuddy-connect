@@ -3,7 +3,7 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [English](https://github.com/sixzjd/dsh-workbuddy-connect/blob/main/README.en.md) | **简体中文**
 
-[本项目](https://github.com/sixzjd/dsh-workbuddy-connect) 可使 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）使用 WorkBuddy 的模型。无需填写 API Key，可自动签到，适配 DSH `0.3.0-rc.5`。
+[本项目](https://github.com/sixzjd/dsh-workbuddy-connect) 可使 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）使用 WorkBuddy 的模型，无需填写 API Key。支持自动签到功能，已适配 `0.4.0-rc.1` 版本。
 
 国际版和国内版可以同时使用，各自保存账号、模型开关和签到设置。
 
@@ -12,7 +12,7 @@
 | 国际版 | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
 | 国内版 | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
-> 2026-12-24 实测：国际版 Deepseek-V4.1-Flash, Hy4 flash, Kimi_K3.2-Flash 限免，国内版 Hy4 flash 限免。
+> 2026-12-27 实测：国际版 Deepseek-V4.1-Flash, Hy4 flash 限免，国内版 Hy4 flash 限免。
 >
 > 2026-12-24：（npm冷却一天才能下载） 提前祝大家圣诞节快乐！
 
@@ -26,9 +26,11 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 
 使用 Web 版时，把 `desktop` 换成 `web`。各个 profile 独立安装。
 
-1. 完全退出并重新打开 DSH，进入 **设置 → 插件设置 → WorkBuddy**。
+1. 完全退出并重新打开 DSH，进入 **设置 → WorkBuddy**，或在 **插件 → WorkBuddy 连接器 → 设置** 打开配置。
 2. 选择 **国际版** 或 **国内版**，点击 **登录 WorkBuddy**，在浏览器中完成授权。建议为每个账号单独完成浏览器授权。**从桌面 App 导入** 会尝试续期，可能使桌面端退出登录。
 3. 回到 DSH，等模型目录刷新后，在会话的模型选择器里打开对应的 WorkBuddy 分组。
+
+界面会跟随 DSH 的语言设置即时切换中文或英文。插件页面的 WorkBuddy 详情会显示国际版和国内版的连接诊断；登录、注册、本地服务、目录刷新或会话状态出现问题时，可先在这里查看。
 
 ## 选模型、查额度
 
@@ -85,14 +87,14 @@ DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其�
 dsh plugin --profile desktop add "file:$PWD"
 node test/smoke.mjs
 node test/host.mjs "$DSH_ROOT"
-node test/cards.mjs "$DSH_ROOT" "$HOME/.dsh/profiles/desktop/node_modules"
+node test/cards.mjs "$DSH_ROOT"
 ```
 
-`DSH_ROOT` 指向包含宿主 `node_modules` 的目录。宿主测试使用临时账号和模拟响应，卡片测试还需要桌面版的 SlotCore、Qoder 和 OpenCode 插件。修改宿主代码或插件清单后，请重新加载本地包并重启 DSH。
+`DSH_ROOT` 指向包含宿主 `node_modules` 的目录（其中有 `@deepseek-ai/dsh-client-ui-slots`）。宿主测试使用临时账号和模拟响应；卡片测试只依赖 DSH 的 SlotCore 和插件自己的客户端代码，不需要其他连接器插件。修改宿主代码或插件清单后，请重新加载本地包并重启 DSH。
 
 ## 出处与许可
 
-上游行为来自对真实部署的实测，以及这几个开源实现的交叉验证：
+上游行为来自对真实部署的实测，以及以下开源实现的交叉验证：
 
 - [masknull/dsh-workbuddy-connect](https://github.com/masknull/dsh-workbuddy-connect)（MIT）——国内版 / 国际版双变体的连接器骨架
 - [dingminhua/dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy)（MIT）——模型身份与注册表键的处理

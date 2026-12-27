@@ -3,7 +3,7 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [简体中文](https://github.com/sixzjd/dsh-workbuddy-connect/blob/main/README.md) | **English**
 
-[This project](https://github.com/sixzjd/dsh-workbuddy-connect) lets you use WorkBuddy models in [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness) (DSH) with automatic daily check-ins and no API key. This release supports DSH `0.3.0-rc.5`.
+[This project](https://github.com/sixzjd/dsh-workbuddy-connect) lets you use WorkBuddy models in [**DSH**](https://github.com/deepseek-ai/deepseek-harness) (DSH) without an API key. Includes automatic daily check-in and is compatible with DSH `0.4.0-rc.1`.
 
 You can use both editions at once. Each keeps its own accounts, model preferences and daily check-in schedule.
 
@@ -12,7 +12,7 @@ You can use both editions at once. Each keeps its own accounts, model preference
 | Global | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
 | China | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
-> On December 13, 2026, Deepseek-V4.1-Flash and Hy4 flash were free for a limited time in the Global edition, and Hy4 flash was free for a limited time in the China edition.
+> Tested on December 27, 2026: Deepseek-V4.1-Flash and Hy4 flash were free for a limited time in the Global edition, and Hy4 flash was free for a limited time in the China edition.
 
 ## Install and sign in
 
@@ -24,9 +24,11 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 
 For the web app, replace `desktop` with `web`. Install the plugin separately for each profile.
 
-1. Quit and reopen DSH. Go to **Settings → Plugin Settings → WorkBuddy**.
+1. Quit and reopen DSH. Go to **Settings → WorkBuddy**, or open **Plugins → WorkBuddy connector → Settings**.
 2. Choose **Global** or **China** and click **Sign in to WorkBuddy**. Complete authorization in your browser. If you already use the WorkBuddy desktop app, you can import its active session instead.
 3. Return to DSH. Once the catalog loads, open the corresponding WorkBuddy group in the model picker.
+
+The interface follows DSH's language setting and switches between Chinese and English immediately. The WorkBuddy bundle page in **Plugins** includes connection diagnostics for both editions, covering sign-in, registration, the local service, catalog refresh, and session state.
 
 ## Models and credits
 
@@ -79,10 +81,10 @@ The plugin uses native ESM and needs no build step. Run these commands from the 
 dsh plugin --profile desktop add "file:$PWD"
 node test/smoke.mjs
 node test/host.mjs "$DSH_ROOT"
-node test/cards.mjs "$DSH_ROOT" "$HOME/.dsh/profiles/desktop/node_modules"
+node test/cards.mjs "$DSH_ROOT"
 ```
 
-Set `DSH_ROOT` to the directory containing the host’s `node_modules`. Host tests use temporary accounts and simulated responses. Card tests also require desktop SlotCore and the Qoder and OpenCode plugins. Reload the local package and restart DSH after changing host code or the manifest.
+Set `DSH_ROOT` to the directory containing the host’s `node_modules` (with `@deepseek-ai/dsh-client-ui-slots`). Host tests use temporary accounts and simulated responses. Card tests need only DSH’s SlotCore and this plugin’s own client code, not other connector plugins. Reload the local package and restart DSH after changing host code or the manifest.
 
 ## Credits and licence
 

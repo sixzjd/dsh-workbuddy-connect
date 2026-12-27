@@ -100,8 +100,26 @@ window.__ModuleLoader__.load({
         registration: "模型注册失败，请重启 DSH 并检查连接器版本。",
         loopback: "本地连接服务启动失败，请重启 DSH。",
         upstream: "最近一次模型请求失败，请查看对话中的错误提示。",
+        credentials: "无法读取已保存的登录凭据，请重新登录。",
+        restricted: "上游已限制这个账号，请查看账号状态。",
+        session: "登录已失效，请重新登录这个账号。",
+        catalog: "模型目录刷新失败，已保留上次的列表。",
         status: "暂时无法读取此区域的状态，请重试。",
       },
+      diagTitle: "插件诊断",
+      diagSubtitle: "查看国际版与国内版的连接器状态。",
+      diagRefresh: "刷新状态",
+      diagLoading: "正在读取连接器状态…",
+      diagVersion: "插件版本",
+      diagStatus: "状态",
+      diagReady: "就绪",
+      diagNeedsAttention: "需注意",
+      diagUnavailable: "不可用",
+      diagIssue: "问题",
+      diagNoIssue: "无",
+      diagModels: "已启用模型",
+      diagUnknown: "未知",
+      diagSignedInAs: "已登录",
       sessionStale: "登录已失效，请重新登录这个账号，或切换到其他已保存的账号。",
       loginSuperseded: "账号已更改，本次登录结果未应用。",
       accountRestricted: "上游已限制这个账号（不是凭据问题，重新登录或重新导入都无效）。只有申诉才能解除：在 WorkBuddy 里提交反馈。",
@@ -189,15 +207,67 @@ window.__ModuleLoader__.load({
         registration: "Model registration failed. Restart DSH and check the connector version.",
         loopback: "The local connection failed to start. Restart DSH.",
         upstream: "The last model request failed. See the conversation for details.",
+        credentials: "Could not read the saved sign-in. Sign in again.",
+        restricted: "The upstream has restricted this account. Check its status.",
+        session: "Your session has expired. Sign in again for this account.",
+        catalog: "Catalog refresh failed. The previous list is still available.",
         status: "Could not read this region’s status. Try again.",
       },
+      diagTitle: "Plugin diagnostics",
+      diagSubtitle: "Check connector status for both editions.",
+      diagRefresh: "Refresh status",
+      diagLoading: "Reading connector status…",
+      diagVersion: "Plugin version",
+      diagStatus: "Status",
+      diagReady: "Ready",
+      diagNeedsAttention: "Needs attention",
+      diagUnavailable: "Unavailable",
+      diagIssue: "Issue",
+      diagNoIssue: "None",
+      diagModels: "Enabled models",
+      diagUnknown: "Unknown",
+      diagSignedInAs: "Signed in",
       sessionStale: "Your session has expired. Sign in again for this account, or switch to another saved account.",
       loginSuperseded: "The account changed, so this login result was not applied.",
       accountRestricted: "The upstream has restricted this account — this is not a credential problem, so signing in or importing again will not help. Only an appeal lifts it: submit feedback in WorkBuddy.",
       tabGlobal: "Global",
       tabCN: "China",
     };
-    const L = typeof navigator !== "undefined" && /^zh/i.test(navigator.language || "") ? zh : en;
+    /**
+     * The active DSH locale, not the browser's language. `apply` replaces this
+     * when the locale service activates and on every switch; components
+     * subscribe through `useLocaleRevision` so text changes without a reload.
+     */
+    let L = en
+    let localeRevision = 0
+    const localeListeners = new Set()
+
+    const localeLanguage = (value) => {
+      const active = typeof value === "string" ? value : value?.active
+      return /^zh(?:-|$)/i.test(active || "") ? "zh" : "en"
+    }
+
+    const setLocale = (value) => {
+      const next = localeLanguage(value) === "zh" ? zh : en
+      if (next === L) return
+      L = next
+      localeRevision += 1
+      for (const listener of [...localeListeners]) {
+        try { listener() } catch {}
+      }
+    }
+
+    const subscribeLocale = (listener) => {
+      localeListeners.add(listener)
+      return () => { localeListeners.delete(listener) }
+    }
+
+    const useLocale = () => React.useSyncExternalStore(
+      subscribeLocale,
+      () => localeRevision,
+      () => localeRevision,
+    )
+    const useLocaleRevision = useLocale
 
     const css = `
       .wb-card{border:.5px solid var(--dsw-alias-border-l2,#dedee3);border-radius:var(--dsw-radius-panel,12px);background:var(--dsw-alias-bg-layer-1,#fff);overflow:hidden}
@@ -213,7 +283,7 @@ window.__ModuleLoader__.load({
       .wb-tab[aria-selected="true"]{background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#25252a);box-shadow:0 .5px 2px rgba(0,0,0,.08)}
       .wb-dot{width:7px;height:7px;border-radius:99px;background:var(--dsw-alias-label-tertiary,#9a9aa3);flex:none}
       .wb-dot.wb-dot-on{background:var(--dsw-alias-state-success-primary,#2f9e44)}
-      .wb-dot.wb-dot-load{background:var(--dsw-alias-state-warning-primary,#d98416)}
+      .wb-dot.wb-dot-load{background:var(--dsw-alias-state-warn-primary,#d98416)}
       .wb-body{padding:2px 16px 16px;display:flex;flex-direction:column;gap:14px}
       .wb-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       /* The account toolbar has to stay on ONE line: with flex-wrap the three
@@ -293,7 +363,7 @@ window.__ModuleLoader__.load({
       /* Danger actions share the ordinary button's shape (border, radius,
          background) and only change the colour, so the card reads as one set
          of controls rather than a mix of buttons and bare links. */
-      .wb-button.wb-danger{color:var(--dsw-alias-state-danger-primary,#d94a4a);border-color:currentColor}
+      .wb-button.wb-danger{color:var(--dsw-alias-state-error-primary,#d94a4a);border-color:currentColor}
       .wb-button.wb-danger:hover{background:var(--dsw-alias-interactive-bg-hover,#f1f1f3)}
       .wb-quota{display:flex;flex-direction:column;gap:6px}
       .wb-quota-row{display:flex;align-items:center;gap:8px;font-size:12px}
@@ -302,6 +372,16 @@ window.__ModuleLoader__.load({
       .wb-check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dsw-alias-label-secondary,#74747c);cursor:pointer}
       .wb-check input{accent-color:var(--dsw-alias-state-business-primary,#4176e6)}
       .wb-link{color:var(--dsw-alias-state-business-primary,#4176e6);text-decoration:none;cursor:pointer}
+      .wb-settings{min-width:0}
+      .wb-diag{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:.5px solid var(--dsw-alias-border-l2,#dedee3);border-radius:var(--dsw-radius-panel,12px);background:var(--dsw-alias-bg-layer-1,#fff)}
+      .wb-diag-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+      .wb-diag-head .wb-config-title,.wb-diag-head .wb-config-desc{margin:0}
+      .wb-diag-list{display:flex;flex-direction:column;gap:8px}
+      .wb-diag-row{display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2,#dedee3)}
+      .wb-diag-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .wb-diag-name .wb-config-title{font-size:13px}
+      .wb-diag-name .wb-badge.wb-error{color:var(--dsw-alias-state-error-primary,#bd4747);border-color:currentColor}
+      .wb-diag-detail{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#74747c);overflow-wrap:anywhere}
       @media(prefers-reduced-motion:reduce){.wb-chev{transition:none}}
     `;
 
@@ -488,6 +568,7 @@ window.__ModuleLoader__.load({
      */
     function VariantSection(props) {
       const { provider, status, load, loading } = props
+      useLocaleRevision()
       const [busy, setBusy] = React.useState(false)
       const [notice, setNotice] = React.useState(null)
       const [query, setQuery] = React.useState("")
@@ -855,6 +936,7 @@ window.__ModuleLoader__.load({
      * section under the active tab differs.
      */
     function WorkBuddyCard() {
+      useLocaleRevision()
       const [open, setOpen] = React.useState(false)
       const [active, setActive] = React.useState("workbuddy-global")
       const [status, setStatus] = React.useState(null)
@@ -917,88 +999,191 @@ window.__ModuleLoader__.load({
           status ? h(VariantSection, { key: active, provider: active, status, load, loading }) : h("div", { className: "wb-note" }, loading ? "…" : "—")) : null)
     }
 
-    /**
-     * Join the shared 《插件设置》 block with the same rendezvous protocol the
-     * sibling connect plugins use: wait for the host's `settings.section`,
-     * attach to the existing container when one is registered, otherwise
-     * register it (falling back to attaching when a sibling wins the race).
-     */
-    const SHARED_SECTION_SLOT = "settings.section"
-    const SHARED_SECTION_ID = "plugin-settings"
-    const SHARED_SECTION_ORDER = 900
-    const SHARED_ITEM_SLOT = "plugin-settings.item"
-    const SHARED_ITEM_ID = "dsh-workbuddy-connect"
-    const SHARED_SECTION_LABEL = "插件设置"
+    const PACKAGE_NAME = "@sixzjd/dsh-workbuddy-connect"
+    const SETTINGS_SECTION_SLOT = "settings.section"
+    const SETTINGS_SECTION_ID = "workbuddy"
+    const SETTINGS_SECTION_ORDER = 900
+    const BUNDLE_CONFIG_SLOT = "plugins.bundle.config"
+    const DIAGNOSTICS_SLOT = "plugins.detail.section"
+    const DIAGNOSTICS_ID = "dsh-workbuddy-connect-diagnostics"
+    const DIAGNOSTICS_ORDER = 50
 
-    function PluginSettingsSection(props) {
-      return h("ul", {
-        style: { display: "flex", flexDirection: "column", gap: 6, padding: 0, listStyle: "none" },
-      }, props.renderSlot(SHARED_ITEM_SLOT, {}))
+    function WorkBuddySettingsSection() {
+      useLocaleRevision()
+      return h("div", { className: "wb-settings" }, h(WorkBuddyCard))
     }
 
-    const inject = ["slots"]
+    /** One edition's diagnostic summary; never includes credentials or account ids. */
+    function diagnosticStatus(variant) {
+      if (variant?.issue) {
+        return variant.available === true
+          ? { label: L.diagNeedsAttention, tone: "" }
+          : { label: L.diagUnavailable, tone: "wb-error" }
+      }
+      if (variant?.available === true) return { label: L.diagReady, tone: "wb-good" }
+      if (variant?.auth?.state === "signed-in") return { label: L.diagNeedsAttention, tone: "" }
+      return { label: L.diagUnavailable, tone: "wb-error" }
+    }
+
+    function diagnosticIssue(variant) {
+      if (variant?.issue === "status") return L.issues.status
+      if (variant?.issue === "catalog") return L.issues.catalog
+      if (variant?.issue === "credentials") return variant?.auth?.reason || L.issues.credentials
+      if (variant?.issue === "restricted") return variant?.auth?.accountRestricted ? L.accountRestricted : L.issues.restricted
+      if (variant?.issue === "session") return variant?.auth?.sessionStale ? L.sessionStale : L.issues.session
+      return variant?.issue ? (L.issues[variant.issue] || variant.issue) : L.diagNoIssue
+    }
+
+    function diagnosticModels(variant) {
+      const models = Array.isArray(variant?.catalog?.models) ? variant.catalog.models : []
+      return models.filter((model) => model?.enabled !== false).length
+    }
+
+    /**
+     * Plugin detail diagnostics. DSH renders this list slot for a bundle or row
+     * detail page; returning null keeps every other package's page untouched.
+     */
+    function PluginDiagnostics(props) {
+      const { subject } = props
+      const revision = useLocaleRevision()
+      const [state, setState] = React.useState({ loading: true, status: null, error: null })
+      const requestId = React.useRef(0)
+      const packageName = subject?.pkg?.name
+      const belongs = packageName === PACKAGE_NAME
+        && (subject.kind === "bundle" || subject.kind === "row")
+
+      const load = React.useCallback(async () => {
+        const current = ++requestId.current
+        setState((previous) => ({ ...previous, loading: true, error: null }))
+        try {
+          const res = await fetch(STATUS_PATH, { headers: { accept: "application/json" } })
+          if (!res.ok) throw new Error(String(res.status))
+          const doc = await res.json()
+          if (current !== requestId.current) return
+          if (isStatus(doc)) setState({ loading: false, status: doc, error: null })
+          else setState({ loading: false, status: null, error: true })
+        } catch {
+          if (current === requestId.current) setState({ loading: false, status: null, error: true })
+        }
+      }, [])
+
+      React.useEffect(() => {
+        if (!belongs) return undefined
+        void load()
+        return () => { requestId.current += 1 }
+      }, [belongs, load])
+
+      if (!belongs) return null
+
+      const status = state.status
+      const variants = status?.variants && typeof status.variants === "object" ? status.variants : {}
+      const entries = Object.values(variants)
+
+      return h("section", { className: "wb-diag", "data-workbuddy-diagnostics": true, "data-locale-revision": revision },
+        h("style", null, css),
+        h("div", { className: "wb-diag-head" },
+          h("div", null,
+            h("div", { className: "wb-config-title" }, L.diagTitle),
+            h("div", { className: "wb-config-desc" }, L.diagSubtitle)),
+          h("button", { type: "button", className: "wb-button", disabled: state.loading, onClick: () => void load() },
+            state.loading ? L.diagLoading : L.diagRefresh)),
+        state.error ? h("div", { className: "wb-error", role: "alert" }, L.errorLoad) : null,
+        state.loading && status === null
+          ? h("div", { className: "wb-note" }, L.diagLoading)
+          : status === null
+            ? null
+            : h(React.Fragment, null,
+                h("div", { className: "wb-note" }, `${L.diagVersion}: ${status.version || L.diagUnknown}`),
+                entries.length === 0
+                  ? h("div", { className: "wb-note" }, L.diagUnknown)
+                  : h("div", { className: "wb-diag-list" },
+                      entries.map((variant) => {
+                        const summary = diagnosticStatus(variant)
+                        return h("div", { key: variant.provider || variant.displayName, className: "wb-diag-row" },
+                          h("div", { className: "wb-diag-name" },
+                            h("span", { className: "wb-config-title" }, variant.displayName || variant.provider || L.diagUnknown),
+                            h("span", { className: `wb-badge ${summary.tone}` }, summary.label)),
+                          h("div", { className: "wb-diag-detail" },
+                            h("span", null, `${L.diagStatus}: ${variant.auth?.state === "signed-in" ? (variant.auth?.sessionStale ? L.accountRevoked : L.diagSignedInAs) : variant.auth?.state === "signed-out" ? L.signedOut : L.diagUnknown}`),
+                            h("span", null, `${L.diagIssue}: ${diagnosticIssue(variant)}`),
+                            h("span", null, `${L.diagModels}: ${diagnosticModels(variant)}`)))
+                      }))))
+    }
+
+    const inject = ["slots", "locale"]
 
     function apply(ctx) {
+      const locale = ctx.locale
+      const syncLocale = (value) => setLocale(value)
+      syncLocale(locale?.getLocale?.() ?? locale?.getSnapshot?.() ?? "en")
+      const unsubscribeLocale = ctx.locale.subscribe(() => {
+        syncLocale(locale.getLocale?.() ?? locale.getSnapshot?.())
+      })
+
       try {
-        ctx.slots.inject(SHARED_SECTION_SLOT, () => {
+        ctx.slots.inject(SETTINGS_SECTION_SLOT, () => {
           try {
-            /**
-             * Register the shared block unless a sibling already owns it.
-             *
-             * The registrant OWNS the child declaration `plugin-settings.item`,
-             * and a slot's entries and its declaration die together: disposing
-             * the owner collapses the child slot and cascades every sibling's
-             * card away with it. That is why disabling whichever connector
-             * happened to register the block first used to remove the whole
-             * 《插件设置》 entry, taking the still-enabled connectors' cards with
-             * it.
-             */
-            const registerContainer = () => {
-              if (ctx.slots.entries(SHARED_SECTION_SLOT).some((entry) => entry.options?.id === SHARED_SECTION_ID)) return undefined
-              try {
-                return ctx.slots.register({
-                  name: SHARED_SECTION_SLOT,
-                  id: SHARED_SECTION_ID,
-                  order: SHARED_SECTION_ORDER,
-                  label: () => SHARED_SECTION_LABEL,
-                  children: { [SHARED_ITEM_SLOT]: { kind: "list", scope: "root" } },
-                }, PluginSettingsSection)
-              } catch (error) {
-                // A sibling won the race between the check and the register.
-                console.error("[dsh-workbuddy-connect] shared plugin-settings block lost the race; attaching to the winner:", error)
-                note("container", error)
-                return undefined
-              }
-            }
-            // Depends on the ITEM slot, not the container: the item slot's
-            // declaration epoch is what changes when an owner collapses, so
-            // this re-fires and re-registers the card after a recovery.
-            const disposeItem = ctx.slots.inject(SHARED_ITEM_SLOT, () => ctx.slots.register({
-              name: SHARED_ITEM_SLOT,
-              id: SHARED_ITEM_ID,
-              order: 50,
-            }, () => h(WorkBuddyCard)))
-            let disposeContainer = registerContainer()
-            // Recovery: `settings.section` stays declared by the host, so this
-            // subscription outlives a sibling's collapse. Re-adopt the block so
-            // the survivors' cards come back without a page reload.
-            const unsubscribe = ctx.slots.subscribe(SHARED_SECTION_SLOT, () => {
-              disposeContainer = registerContainer() ?? disposeContainer
-            })
-            return () => {
-              unsubscribe()
-              disposeItem()
-              disposeContainer?.()
-            }
+            return ctx.slots.register({
+              name: SETTINGS_SECTION_SLOT,
+              id: SETTINGS_SECTION_ID,
+              order: SETTINGS_SECTION_ORDER,
+              label: () => L.title,
+            }, WorkBuddySettingsSection)
           } catch (error) {
-            console.error("[dsh-workbuddy-connect] could not register the settings item:", error)
-            note("section-inject", error)
+            console.error("[dsh-workbuddy-connect] could not register the settings card:", error)
+            note("section", error)
+            return undefined
           }
         })
       } catch (error) {
         console.error("[dsh-workbuddy-connect] could not register the settings card:", error)
         note("apply", error)
       }
+
+      // DSH 0.4's plugin detail page renders a bundle's own configuration from
+      // this keyed slot. The same card is also a settings.section entry, so
+      // Settings → WorkBuddy and the Plugins detail page share one component.
+      try {
+        ctx.slots.inject(BUNDLE_CONFIG_SLOT, () => {
+          try {
+            return ctx.slots.register({
+              name: BUNDLE_CONFIG_SLOT,
+              key: PACKAGE_NAME,
+            }, WorkBuddySettingsSection)
+          } catch (error) {
+            console.error("[dsh-workbuddy-connect] could not register the bundle configuration:", error)
+            note("bundle-config", error)
+            return undefined
+          }
+        })
+      } catch (error) {
+        console.error("[dsh-workbuddy-connect] could not register the bundle configuration:", error)
+        note("bundle-config-apply", error)
+      }
+
+      try {
+        ctx.slots.inject(DIAGNOSTICS_SLOT, () => {
+          try {
+            return ctx.slots.register({
+              name: DIAGNOSTICS_SLOT,
+              id: DIAGNOSTICS_ID,
+              order: DIAGNOSTICS_ORDER,
+              label: () => L.diagTitle,
+            }, PluginDiagnostics)
+          } catch (error) {
+            console.error("[dsh-workbuddy-connect] could not register plugin diagnostics:", error)
+            note("diagnostics", error)
+            return undefined
+          }
+        })
+      } catch (error) {
+        console.error("[dsh-workbuddy-connect] could not register plugin diagnostics:", error)
+        note("diagnostics-apply", error)
+      }
+
+      ctx.effect?.(() => () => {
+        try { unsubscribeLocale?.() } catch {}
+      })
     }
 
     return { inject, apply }

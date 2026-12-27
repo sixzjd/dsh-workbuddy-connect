@@ -172,7 +172,11 @@ check('the artwork fills about 78% of the square width', () => {
 })
 
 console.log('dsh requirements')
-/** Minimal semver-satisfies for the ranges this manifest is allowed to use. */
+/**
+ * Minimal semver-satisfies for the ranges this manifest is allowed to use.
+ * DSH evaluates engines.dsh with `includePrerelease: true`, so a prerelease is
+ * compared against the bound normally (unlike npm's default prerelease rule).
+ */
 function satisfies(version, range) {
   const parse = (v) => {
     const m = String(v).trim().match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/)
@@ -198,19 +202,12 @@ function satisfies(version, range) {
     return 0
   }
   const target = parse(version)
-  // `||` alternatives; a prerelease only matches a comparator that itself
-  // carries a prerelease on the same major.minor.patch, which is the npm rule
-  // this manifest depends on.
+  // `||` alternatives, compared with DSH's includePrerelease semantics.
   return range.split('||').some((alternative) => {
     const text = alternative.trim()
     if (!text.startsWith('>=')) throw new Error(`unsupported range: ${range}`)
     const bound = parse(text.slice(2).trim())
-    if (cmp(target, bound) < 0) return false
-    if (target.pre === undefined) return true
-    if (bound.pre === undefined) return false
-    return target.nums[0] === bound.nums[0]
-      && target.nums[1] === bound.nums[1]
-      && target.nums[2] === bound.nums[2]
+    return cmp(target, bound) >= 0
   })
 }
 
@@ -231,13 +228,12 @@ check('a future major release is not silently accepted', () => {
   // Pinned here so the behaviour is a decision, not an accident.
   assert.equal(satisfies('1.0.0', manifest.engines.dsh), true)
 })
-check('a future prerelease still needs a deliberate widening', () => {
-  // npm only matches a prerelease against a comparator tagging the same
-  // major.minor.patch. 0.4.0-rc.1 is rejected on purpose: the plugin has not
-  // been exercised against 0.4. Widening the range is then a one-line change
-  // made with evidence, rather than a silent pass.
-  assert.equal(satisfies('0.4.0-rc.1', manifest.engines.dsh), false,
-    'a 0.4 prerelease slipped through; widen the range only after testing')
+check('DSH 0.4.0-rc.1 is accepted by the declared engine range', () => {
+  // DSH evaluates engines.dsh with includePrerelease: the >=0.3.0-0 bound
+  // matches later prereleases too. The plugin has been exercised against the
+  // actual 0.4.0-rc.1 package; keep this pinned so a narrowing is deliberate.
+  assert.equal(satisfies('0.4.0-rc.1', manifest.engines.dsh), true,
+    `engines.dsh (${manifest.engines.dsh}) refuses 0.4.0-rc.1`)
 })
 
 console.log(`\n${passed} checks passed`)

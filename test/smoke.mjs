@@ -175,8 +175,42 @@ await checkAsync('the clear-log button is a bordered danger button', async () =>
   const around = source.slice(source.lastIndexOf('h("button"', from), from)
   // It inherits the border/radius/background from .wb-button and only overrides
   // the colour with the theme's danger token.
-  assert.match(source, /\.wb-button\.wb-danger\{color:\s*var\(--dsw-alias-state-danger-primary[^}]*border-color:\s*currentColor/)
+  assert.match(source, /\.wb-button\.wb-danger\{color:\s*var\(--dsw-alias-state-error-primary[^}]*border-color:\s*currentColor/)
   assert.match(around, /className:\s*"wb-button wb-danger"/)
+})
+
+await checkAsync('the client follows DSH locale and declares the locale dependency', async () => {
+  const { readFileSync } = await import('node:fs')
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-slots'))
+  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-locale'))
+  assert.equal(source.includes('navigator.language'), false, 'the card still reads the browser language')
+  assert.match(source, /ctx\.locale\.subscribe/, 'the card does not subscribe to DSH locale changes')
+  assert.match(source, /const useLocale = \(\) => React\.useSyncExternalStore\(/, 'the card does not re-render on locale changes')
+})
+
+await checkAsync('the card uses the current DSH theme state tokens', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.equal(source.includes('--dsw-alias-state-warning-primary'), false)
+  assert.equal(source.includes('--dsw-alias-state-danger-primary'), false)
+  assert.match(source, /\.wb-dot\.wb-dot-load\{background:var\(--dsw-alias-state-warn-primary/)
+  assert.match(source, /\.wb-button\.wb-danger\{color:\s*var\(--dsw-alias-state-error-primary/)
+})
+
+await checkAsync('the settings entry, bundle config, and diagnostics use native DSH slots', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source, /SETTINGS_SECTION_SLOT\s*=\s*"settings\.section"/)
+  assert.match(source, /SETTINGS_SECTION_ID\s*=\s*"workbuddy"/)
+  assert.match(source, /BUNDLE_CONFIG_SLOT\s*=\s*"plugins\.bundle\.config"/)
+  assert.match(source, /BUNDLE_CONFIG_SLOT[\s\S]{0,400}key:\s*PACKAGE_NAME/)
+  assert.match(source, /DIAGNOSTICS_SLOT\s*=\s*"plugins\.detail\.section"/)
+  assert.match(source, /DIAGNOSTICS_ID\s*=\s*"dsh-workbuddy-connect-diagnostics"/)
+  assert.equal(source.includes('plugin-settings.item'), false, 'the shared settings container is still registered')
+  assert.match(source, /subject\?\.pkg\?\.name/, 'diagnostics do not identify the WorkBuddy bundle')
+  assert.match(source, /packageName === PACKAGE_NAME/, 'diagnostics do not compare against the package name')
 })
 
 await checkAsync('the check-in time uses the themed dropdown, not a native input', async () => {
@@ -347,7 +381,11 @@ await checkAsync('the client declares its slots and every UI package it uses', a
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const code = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const required = [...code.matchAll(/require\(["'](@deepseek-ai\/[^"']+)["']\)/g)].map(match => match[1])
-  assert.deepEqual(manifest.dsh.client.inject, [...new Set(['@deepseek-ai/dsh-client-ui-slots', ...required])])
+  assert.deepEqual(manifest.dsh.client.inject, [...new Set([
+    '@deepseek-ai/dsh-client-ui-slots',
+    '@deepseek-ai/dsh-client-locale',
+    ...required,
+  ])])
 })
 
 console.log('region')
