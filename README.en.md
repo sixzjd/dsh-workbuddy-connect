@@ -3,7 +3,7 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [简体中文](https://github.com/sixzjd/dsh-workbuddy-connect/blob/main/README.md) | **English**
 
-[This project](https://github.com/sixzjd/dsh-workbuddy-connect) lets you use WorkBuddy models in [**DSH**](https://github.com/deepseek-ai/deepseek-harness) (DSH) without an API key. Includes automatic daily check-in and is compatible with DSH `0.4.0-rc.1`.
+[This project](https://github.com/sixzjd/dsh-workbuddy-connect) lets you use WorkBuddy models in [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness) (DSH) without an API key. Includes automatic daily check-in and is compatible with DSH `0.4.0-rc.1`.
 
 You can use both editions at once. Each keeps its own accounts, model preferences and daily check-in schedule.
 
@@ -12,7 +12,11 @@ You can use both editions at once. Each keeps its own accounts, model preference
 | Global | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
 | China | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
-> Tested on December 27, 2026: Deepseek-V4.1-Flash and Hy4 flash were free for a limited time in the Global edition, and Hy4 flash was free for a limited time in the China edition.
+## Find the WorkBuddy connector
+
+Search [Awesome DSH Plugin](https://awesome-dsh-plugin.com/) for `sixzjd/dsh-workbuddy-connect` (without the leading `@`) or `dsh-workbuddy-connect`, or [open the plugin page](https://awesome-dsh-plugin.com/p/sixzjd/dsh-workbuddy-connect/) directly.
+
+The Chinese display name is `workbuddy连接器`. If searching for “connector” or “连接器” returns too many results, use the repository name above. For npm installation, keep the leading `@` in `@sixzjd/dsh-workbuddy-connect`.
 
 ## Install and sign in
 
@@ -29,6 +33,14 @@ For the web app, replace `desktop` with `web`. Install the plugin separately for
 3. Return to DSH. Once the catalog loads, open the corresponding WorkBuddy group in the model picker.
 
 The interface follows DSH's language setting and switches between Chinese and English immediately. The WorkBuddy bundle page in **Plugins** includes connection diagnostics for both editions, covering sign-in, registration, the local service, catalog refresh, and session state.
+
+## Settings preview
+
+These screenshots use sample accounts and simulated data. Models, rates and balances depend on your account.
+
+![Account switching and daily check-in](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/accounts.png)
+
+![Model selection, rates and credit balances](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/models.png)
 
 ## Models and credits
 
@@ -72,6 +84,19 @@ Sign in again or import a session to add an account. Switching accounts changes 
 A local service listens on the loopback interface, translates DSH requests and streams replies back to the conversation. Messages, selected attachments and authentication details go to the WorkBuddy service for the chosen edition. DSH’s pi-ai adapter uses a temporary key for the local service.
 
 The default data directory is `<profile>/.dsh-workbuddy-connect/`. Account files and credentials hold sign-in data. The `state/` directory caches catalogs and versions. Preferences and check-in records are stored separately. Set `DSH_WORKBUDDY_DATA_DIR` to use another directory. Remove credentials, account details and conversation content from bug reports.
+
+## What the plugin can do
+
+The [marketplace scan](https://awesome-dsh-plugin.com/p/sixzjd/dsh-workbuddy-connect/) lists capabilities found in code. Actual use depends on the features you enable. The catalog refreshes scan results separately from plugin releases. A scan does not certify safety.
+
+| Capability | Purpose |
+| --- | --- |
+| Run commands | Desktop sign-in import may invoke the local WorkBuddy executable to access protected sign-in data. |
+| Read files | Read accounts, settings and cached models, plus desktop sign-in files during import. |
+| Write files | Save credentials, preferences, model catalogs and check-in history in the data directory. |
+| Access the network | Contact the selected WorkBuddy service for sign-in, renewal, model lists, balances and check-ins. |
+| Read environment variables | Resolve configuration such as the data directory, local port and desktop executable path. |
+| Call model APIs | Send messages and selected attachments to the chosen WorkBuddy service and stream replies to DSH. |
 
 ## Local development
 

@@ -127,7 +127,7 @@ assert.equal(render(diag.component, { subject: otherSubject }), null)
 assert.equal(render(diag.component, { subject: { kind: 'item', id: 'x' } }), null)
 
 const originalFetch = globalThis.fetch
-globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 'ok', version: '0.4.0', variants: {
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 'ok', version: '0.4.1', variants: {
   'workbuddy-global': { provider: 'workbuddy-global', displayName: 'WorkBuddy Global', available: false, issue: 'registration',
     auth: { state: 'signed-in' }, catalog: { models: [] } },
   workbuddy: { provider: 'workbuddy', displayName: 'WorkBuddy China', available: true,
@@ -138,6 +138,10 @@ try {
   await flush()
   const wbTree = JSON.stringify(render(diag.component, { subject: wbSubject }))
   assert.match(wbTree, /插件诊断/)
+  assert.match(wbTree, /能力与数据使用/)
+  assert.match(wbTree, /读取环境变量/)
+  assert.match(wbTree, /调用模型接口/)
+  assert.match(wbTree, /0\.4\.1/)
   assert.match(wbTree, /模型注册失败/)
   assert.match(wbTree, /workbuddy-global/)
   assert.match(wbTree, /已启用模型/)
@@ -148,6 +152,9 @@ try {
   await flush()
   const enTree = JSON.stringify(render(diag.component, { subject: wbSubject }))
   assert.match(enTree, /Plugin diagnostics/)
+  assert.match(enTree, /Capabilities and data use/)
+  assert.match(enTree, /Run commands/)
+  assert.doesNotMatch(enTree, /能力与数据使用/)
   assert.match(enTree, /Model registration failed/)
   assert.match(enTree, /Enabled models/)
 

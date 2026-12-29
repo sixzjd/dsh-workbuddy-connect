@@ -12,9 +12,11 @@
 | 国际版 | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
 | 国内版 | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
-> 2026-12-27 实测：国际版 Deepseek-V4.1-Flash, Hy4 flash 限免，国内版 Hy4 flash 限免。
->
-> 2026-12-24：（npm冷却一天才能下载） 提前祝大家圣诞节快乐！
+## 在插件市场查找 WorkBuddy连接器
+
+在 [Awesome DSH Plugin](https://awesome-dsh-plugin.com/) 搜索 `sixzjd/dsh-workbuddy-connect`（不带 `@`）或 `dsh-workbuddy-connect`，也可以[直接打开插件详情页](https://awesome-dsh-plugin.com/p/sixzjd/dsh-workbuddy-connect/)。
+
+插件的中文显示名是 `workbuddy连接器`，英文名称是 `WorkBuddy connector`。如果搜“连接器”或“connector”时结果太多，建议用上面的仓库名。通过 npm 安装时，请保留完整包名 `@sixzjd/dsh-workbuddy-connect` 中的 `@`。
 
 ## 安装与登录
 
@@ -31,6 +33,14 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 3. 回到 DSH，等模型目录刷新后，在会话的模型选择器里打开对应的 WorkBuddy 分组。
 
 界面会跟随 DSH 的语言设置即时切换中文或英文。插件页面的 WorkBuddy 详情会显示国际版和国内版的连接诊断；登录、注册、本地服务、目录刷新或会话状态出现问题时，可先在这里查看。
+
+## 设置预览
+
+截图使用示例账号和模拟数据。可用模型、倍率和积分以当前账号为准。
+
+![账号切换与自动签到](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/accounts.png)
+
+![模型开关、倍率与积分余额](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/models.png)
 
 ## 选模型、查额度
 
@@ -75,9 +85,22 @@ DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其�
 
 默认数据目录为 `<profile>/.dsh-workbuddy-connect/`。其中 `accounts/` 和凭据文件保存登录信息，`state/` 缓存模型目录和版本信息，设置与签到记录单独保存。可通过 `DSH_WORKBUDDY_DATA_DIR` 指定目录。反馈问题时请隐去凭据、账号和对话内容。
 
+## 插件会使用哪些能力？
+
+[市场静态扫描](https://awesome-dsh-plugin.com/zh/p/sixzjd/dsh-workbuddy-connect/)列出代码可能使用的能力，实际操作取决于你启用的功能。扫描结果随市场目录更新，不代表安全认证。
+
+| 能力 | 用途 |
+| --- | --- |
+| 执行命令 | 导入桌面登录状态时，可能调用本机 WorkBuddy 程序读取受保护的登录信息。 |
+| 读取文件 | 读取已保存的账号、设置和模型缓存，导入时还会读取桌面端登录文件。 |
+| 写入文件 | 在数据目录保存凭据、偏好设置、模型目录和签到记录。 |
+| 联网访问 | 登录、续期、刷新模型、查询积分和签到时访问对应版本的 WorkBuddy 服务。 |
+| 读取环境变量 | 获取数据目录、本地监听端口和桌面程序路径等配置。 |
+| 调用模型接口 | 将对话和所选附件发送给所选版本的 WorkBuddy，并将回复传回 DSH。 |
+
 ## 问题反馈
 
-遇到问题或有功能建议，欢迎到 [提交 Issue](https://github.com/sixzjd/dsh-workbuddy-connect)。 提交前建议先搜索已有 Issue，反馈时请附上插件版本、DSH 版本、复现步骤和脱敏后的日志；请勿公开凭据、账号或对话内容。
+遇到问题或有功能建议，欢迎[提交 Issue](https://github.com/sixzjd/dsh-workbuddy-connect/issues)。提交前建议先搜索已有 Issue，反馈时请附上插件版本、DSH 版本、复现步骤和脱敏后的日志；请勿公开凭据、账号或对话内容。
 
 ## 本地开发
 

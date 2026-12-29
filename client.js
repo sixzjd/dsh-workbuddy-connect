@@ -20,6 +20,15 @@ window.__ModuleLoader__.load({
     const CHECKIN_PATH = `${BASE}/checkin`;
 
     const zh = {
+      usageTitle: "能力与数据使用",
+      usageRows: [
+        ["执行命令", "导入桌面登录状态时，可能调用本机 WorkBuddy 程序读取受保护的登录信息。"],
+        ["读取文件", "读取已保存的账号、设置和模型缓存，导入时还会读取桌面端登录文件。"],
+        ["写入文件", "在数据目录保存凭据、偏好设置、模型目录和签到记录。"],
+        ["联网访问", "登录、续期、刷新模型、查询积分和签到时访问对应版本的 WorkBuddy 服务。"],
+        ["读取环境变量", "获取数据目录、本地监听端口和桌面程序路径等配置。"],
+        ["调用模型接口", "将对话和所选附件发送给所选版本的 WorkBuddy，并将回复传回 DSH。"],
+      ],
       title: "WorkBuddy",
       subtitle: "接入 WorkBuddy 模型（国际版 / 国内版）。",
       signIn: "登录 WorkBuddy",
@@ -127,6 +136,15 @@ window.__ModuleLoader__.load({
       tabCN: "国内版",
     };
     const en = {
+      usageTitle: "Capabilities and data use",
+      usageRows: [
+        ["Run commands", "Desktop sign-in import may invoke the local WorkBuddy executable to access protected sign-in data."],
+        ["Read files", "Read accounts, settings and cached models, plus desktop sign-in files during import."],
+        ["Write files", "Save credentials, preferences, model catalogs and check-in history in the data directory."],
+        ["Access the network", "Contact the selected WorkBuddy service for sign-in, renewal, model lists, balances and check-ins."],
+        ["Read environment variables", "Resolve configuration such as the data directory, local port and desktop executable path."],
+        ["Call model APIs", "Send messages and selected attachments to the chosen WorkBuddy service and stream replies to DSH."],
+      ],
       title: "WorkBuddy",
       subtitle: "WorkBuddy models (Global / CN) in DSH.",
       signIn: "Sign in to WorkBuddy",
@@ -374,6 +392,10 @@ window.__ModuleLoader__.load({
       .wb-link{color:var(--dsw-alias-state-business-primary,#4176e6);text-decoration:none;cursor:pointer}
       .wb-settings{min-width:0}
       .wb-diag{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:.5px solid var(--dsw-alias-border-l2,#dedee3);border-radius:var(--dsw-radius-panel,12px);background:var(--dsw-alias-bg-layer-1,#fff)}
+      .wb-usage{border-top:.5px solid var(--dsw-alias-border-l2,#dedee3);padding-top:10px}
+      .wb-usage summary{cursor:pointer;font-size:13px;font-weight:500}
+      .wb-usage dl{display:grid;grid-template-columns:minmax(0,30%) 1fr;gap:8px 12px;font-size:12px;line-height:1.6;overflow-wrap:anywhere;margin:12px 0 0}
+      .wb-usage dd{margin:0;color:var(--dsw-alias-label-secondary,#64646c)}
       .wb-diag-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
       .wb-diag-head .wb-config-title,.wb-diag-head .wb-config-desc{margin:0}
       .wb-diag-list{display:flex;flex-direction:column;gap:8px}
@@ -1107,7 +1129,11 @@ window.__ModuleLoader__.load({
                             h("span", null, `${L.diagStatus}: ${variant.auth?.state === "signed-in" ? (variant.auth?.sessionStale ? L.accountRevoked : L.diagSignedInAs) : variant.auth?.state === "signed-out" ? L.signedOut : L.diagUnknown}`),
                             h("span", null, `${L.diagIssue}: ${diagnosticIssue(variant)}`),
                             h("span", null, `${L.diagModels}: ${diagnosticModels(variant)}`)))
-                      }))))
+                      }))),
+        h("details", { className: "wb-usage" },
+          h("summary", null, L.usageTitle),
+          h("dl", null, L.usageRows.map(([label, description]) =>
+            h(React.Fragment, { key: label }, h("dt", null, label), h("dd", null, description))))))
     }
 
     const inject = ["slots", "locale"]

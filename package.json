@@ -1,9 +1,9 @@
 {
   "name": "@sixzjd/dsh-workbuddy-connect",
   "displayName": "workbuddy连接器",
-  "description": "将 WorkBuddy（国际版 / 国内版）的模型接入 DeepSeek Harness — bring WorkBuddy (Global & CN) models into DeepSeek Harness.",
+  "description": "WorkBuddy连接器，支持国际版与国内版账号、模型选择和每日签到。WorkBuddy connector for DeepSeek Harness (Global and China).",
   "icon": "./assets/icon.svg",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": "sunzhengnan",
   "keywords": [
     "dsh-plugin",
@@ -11,7 +11,11 @@
     "workbuddy",
     "workbuddy-ai",
     "codebuddy",
-    "model-provider"
+    "model-provider",
+    "workbuddy连接器",
+    "连接器",
+    "connector",
+    "workbuddy-connector"
   ],
   "type": "module",
   "main": "lib/index.js",
