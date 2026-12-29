@@ -16,6 +16,12 @@
 >
 > 2026-12-24：（npm冷却一天才能下载） 提前祝大家圣诞节快乐！
 
+## 在插件市场查找 WorkBuddy连接器
+
+在 [Awesome DSH Plugin](https://awesome-dsh-plugin.com/) 搜索 `sixzjd/dsh-workbuddy-connect`（不带 `@`）或 `dsh-workbuddy-connect`，也可以[直接打开插件详情页](https://awesome-dsh-plugin.com/p/sixzjd/dsh-workbuddy-connect/)。
+
+插件的中文显示名是 `workbuddy连接器`，英文名称是 `WorkBuddy connector`。如果搜“连接器”或“connector”时结果太多，建议用上面的仓库名。通过 npm 安装时，请保留完整包名 `@sixzjd/dsh-workbuddy-connect` 中的 `@`。
+
 ## 安装与登录
 
 需要 DSH `0.2.0-rc.2` 或更高版本，以及 Node.js `^22.19.0` 或 `>=24.0.0`。推荐通过 npm 安装，方便在 DSH 桌面端检查更新。
