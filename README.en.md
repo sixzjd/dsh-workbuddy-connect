@@ -14,6 +14,12 @@ You can use both editions at once. Each keeps its own accounts, model preference
 
 > Tested on December 27, 2026: Deepseek-V4.1-Flash and Hy4 flash were free for a limited time in the Global edition, and Hy4 flash was free for a limited time in the China edition.
 
+## Find the WorkBuddy connector
+
+Search [Awesome DSH Plugin](https://awesome-dsh-plugin.com/) for `sixzjd/dsh-workbuddy-connect` (without the leading `@`) or `dsh-workbuddy-connect`, or [open the plugin page](https://awesome-dsh-plugin.com/p/sixzjd/dsh-workbuddy-connect/) directly.
+
+The Chinese display name is `workbuddy连接器`. If searching for “connector” or “连接器” returns too many results, use the repository name above. For npm installation, keep the leading `@` in `@sixzjd/dsh-workbuddy-connect`.
+
 ## Install and sign in
 
 Requires DSH `0.2.0-rc.2` or later and Node.js `^22.19.0` or `>=24.0.0`. Installing from npm lets DSH check for updates.
