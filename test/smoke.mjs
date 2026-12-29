@@ -234,9 +234,9 @@ await checkAsync('the plugin list title uses the renamed identity', async () => 
   const zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
   const en = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(zh.meta.title, 'workbuddy连接器')
-  assert.equal(en.meta.title, 'workbuddy连接器')
-  assert.equal(pkg.displayName, 'workbuddy连接器')
+  assert.equal(zh.meta.title, 'WorkBuddy连接器')
+  assert.equal(en.meta.title, 'WorkBuddy Connector')
+  assert.equal(pkg.displayName, 'WorkBuddy连接器')
   assert.equal(pkg.name, '@sixzjd/dsh-workbuddy-connect', 'renaming the package would break in-app updates')
 })
 
@@ -1192,6 +1192,37 @@ await checkAsync('the card defers to an upstream free label instead of repeating
     'the free badge is no longer suppressed when the upstream supplies a label')
 })
 
+await checkAsync('automatic check-in waits for UTC+8 time and skips claimed accounts until tomorrow', async () => {
+  let now = Date.parse('2026-11-20T08:00:00+08:00')
+  const calls = []
+  let hash = 'a'
+  const scheduler = new CheckInScheduler({
+    store: createCheckInStore(makeTempDir()), now: () => now,
+    targets: [{
+      variantId: 'cn', minuteOfDay: () => 600,
+      accounts: async () => [{ hash }],
+      checkIn: async account => { calls.push(account.hash); return { status: 'claimed' } },
+    }],
+  })
+  try {
+    scheduler.start()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(calls, [])
+    now += 2 * 3600000
+    await scheduler.sweepAll(true)
+    await scheduler.sweepAll(false, 'cn')
+    assert.deepEqual(calls, ['a'])
+    hash = 'b'
+    await scheduler.sweepAll(false, 'cn')
+    assert.deepEqual(calls, ['a', 'b'])
+    now += 86400000
+    await Promise.all([scheduler.checkInNow('cn'), scheduler.sweepAll(false, 'cn')])
+    assert.deepEqual(calls, ['a', 'b', 'b'])
+  } finally {
+    scheduler.dispose()
+  }
+})
+
 await checkAsync('a scheduler startup failure never becomes an unhandled rejection', async () => {
   // start() fires the catch-up sweep without awaiting it. If listing accounts
   // throws (e.g. a credential file is unreadable at boot), the rejected promise
@@ -1204,6 +1235,7 @@ await checkAsync('a scheduler startup failure never becomes an unhandled rejecti
     const dir = makeTempDir()
     const scheduler = new CheckInScheduler({
       store: createCheckInStore(dir),
+      now: () => Date.parse('2026-11-20T17:00:00+08:00'),
       isEnabled: () => true,
       targets: [{
         variantId: 'cn', minuteOfDay: () => DEFAULT_CHECKIN_MINUTE,

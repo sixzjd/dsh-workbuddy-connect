@@ -62,6 +62,11 @@ window.__ModuleLoader__.load({
       accounts: "当前账号",
       removeCurrent: "删除当前",
       clearAll: "清除全部",
+      cancelRemoval: "取消",
+      confirmRemoval: "确认移除",
+      removePrompt: (edition, name) => "从" + edition + "移除账号「" + name + "」？",
+      clearPrompt: (edition, count) => "移除" + edition + "保存的全部 " + count + " 个账号？另一版本不受影响。",
+      accountChanged: "账号列表已更新，请重新选择。",
       checkIn: "每日签到",
       checkInOn: "自动签到",
       checkInHint: "每天自动为每个账号领取 Buddy 加油站积分",
@@ -178,9 +183,14 @@ window.__ModuleLoader__.load({
       accounts: "Current account",
       removeCurrent: "Delete current",
       clearAll: "Clear all",
+      cancelRemoval: "Cancel",
+      confirmRemoval: "Remove",
+      removePrompt: (edition, name) => "Remove “" + name + "” from the " + edition + " edition?",
+      clearPrompt: (edition, count) => "Remove all saved accounts (" + count + ") from the " + edition + " edition? The other edition is unaffected.",
+      accountChanged: "The account list changed. Please select again.",
       checkIn: "Daily check-in",
       checkInOn: "Auto check-in",
-      checkInHint: "Claim the Buddy 加油站 credits for every account each day",
+      checkInHint: "Automatically claim daily credits for each saved account",
       checkInTime: "Check-in time (UTC+8)",
       checkInNow: "Check in now",
       checkInLogs: "Check-in log",
@@ -381,6 +391,10 @@ window.__ModuleLoader__.load({
       /* Danger actions share the ordinary button's shape (border, radius,
          background) and only change the colour, so the card reads as one set
          of controls rather than a mix of buttons and bare links. */
+      .wb-confirm{width:min(360px,85vw);box-sizing:border-box;border:0;border-radius:14px;padding:20px;color:var(--dsw-alias-label-primary,#25252a);background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:0 12px 44px #0002}
+      .wb-confirm::backdrop{background:rgba(15,22,35,.35)}
+      .wb-confirm p{margin:0 0 18px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+      .wb-confirm footer{display:flex;justify-content:flex-end;gap:8px}
       .wb-button.wb-danger{color:var(--dsw-alias-state-error-primary,#d94a4a);border-color:currentColor}
       .wb-button.wb-danger:hover{background:var(--dsw-alias-interactive-bg-hover,#f1f1f3)}
       .wb-quota{display:flex;flex-direction:column;gap:6px}
@@ -737,13 +751,22 @@ window.__ModuleLoader__.load({
       const switchAccount = (hash) => post(ACCOUNTS_PATH, { action: "activate", provider, hash }, status?.accountsKey)
       /** Forget one account. Removing the active one promotes another server-side. */
       const removeAccount = (hash) => post(ACCOUNTS_PATH, { action: "remove", provider, hash }, status?.accountsKey)
-      /** Delete the active account; server promotes another if one is left. */
-      const removeCurrent = () => {
-        const current = accounts.find((a) => a.active) ?? accounts[0]
-        return current ? removeAccount(current.hash) : Promise.resolve(false)
-      }
-      /** Clear every account of this edition (never the other realm). */
       const clearAccounts = () => post(ACCOUNTS_PATH, { action: "clear", provider }, status?.accountsKey)
+      const current = accounts.find(a => a.active) ?? accounts[0]
+      const edition = provider === "workbuddy-global" ? L.tabGlobal : L.tabCN
+      const [removal, setRemoval] = React.useState(null)
+      const dialog = React.useRef(null)
+      const accountSet = JSON.stringify(accounts.map(a => a.hash).sort())
+      const removeCurrent = () => setRemoval({ hash: current.hash, name: current.nickname || current.uidShort || L.accounts })
+      const changed = removal && (removal.all ? removal.accountSet !== accountSet : current?.hash !== removal.hash)
+      React.useEffect(() => {
+        if (removal && dialog.current && !dialog.current.open) dialog.current.showModal()
+      }, [removal])
+      const confirmRemoval = () => {
+        if (!removal || changed || busy) return
+        setRemoval(null)
+        void (removal.all ? clearAccounts() : removeAccount(removal.hash))
+      }
       const credits = variant?.credits
       const creditAccounts = Array.isArray(credits?.accounts) ? credits.accounts : []
       // The remaining allowance, not the plan's capacity: the rows above already
@@ -755,6 +778,14 @@ window.__ModuleLoader__.load({
         h("button", { type: "button", className: "wb-button", onClick: () => void load() }, L.retry))
       return h(React.Fragment, null,
         h("div", null,
+          removal ? h("dialog", {
+            ref: dialog, className: "wb-confirm", "aria-label": removal.all ? L.clearAll : L.removeCurrent,
+            onCancel: () => setRemoval(null),
+          },
+            h("p", null, changed ? L.accountChanged : removal.all ? L.clearPrompt(edition, accounts.length) : L.removePrompt(edition, removal.name)),
+            h("footer", null,
+              h("button", { type: "button", className: "wb-button", onClick: () => setRemoval(null) }, L.cancelRemoval),
+              h("button", { type: "button", className: "wb-button wb-danger", disabled: busy || changed, onClick: confirmRemoval }, L.confirmRemoval))) : null,
           L.issues[variant?.issue] ? h("div", { className: "wb-error" }, L.issues[variant.issue]) : null,
           h("div", { className: "wb-row" },
             h("span", { className: "wb-label" }, auth?.sessionStale ? L.accountRevoked : auth?.state === "signed-in" ? L.signedIn : L.signedOut),
@@ -831,7 +862,7 @@ window.__ModuleLoader__.load({
                       type: "button",
                       className: "wb-button",
                       disabled: busy,
-                      onClick: () => void clearAccounts(),
+                      onClick: () => setRemoval({ all: true, accountSet }),
                     }, L.clearAll)
                   : null)),
             h("div", { className: "wb-note", style: { margin: "4px 0 0" } }, auth?.sessionStale ? L.sessionStale : L.addAccountHint)),

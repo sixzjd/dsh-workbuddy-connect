@@ -127,7 +127,7 @@ assert.equal(render(diag.component, { subject: otherSubject }), null)
 assert.equal(render(diag.component, { subject: { kind: 'item', id: 'x' } }), null)
 
 const originalFetch = globalThis.fetch
-globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 'ok', version: '0.4.1', variants: {
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 'ok', version: '0.4.2', variants: {
   'workbuddy-global': { provider: 'workbuddy-global', displayName: 'WorkBuddy Global', available: false, issue: 'registration',
     auth: { state: 'signed-in' }, catalog: { models: [] } },
   workbuddy: { provider: 'workbuddy', displayName: 'WorkBuddy China', available: true,
@@ -141,7 +141,7 @@ try {
   assert.match(wbTree, /能力与数据使用/)
   assert.match(wbTree, /读取环境变量/)
   assert.match(wbTree, /调用模型接口/)
-  assert.match(wbTree, /0\.4\.1/)
+  assert.match(wbTree, /0\.4\.2/)
   assert.match(wbTree, /模型注册失败/)
   assert.match(wbTree, /workbuddy-global/)
   assert.match(wbTree, /已启用模型/)
@@ -183,6 +183,39 @@ try {
   const variantTree = JSON.stringify(renderVariant(variant))
   assert.match(variantTree, /当前账号/)
   assert.match(variantTree, /模型注册失败/)
+
+  // A status refresh can change the account list while the dialog is open.
+  const accounts = [{ active: true, nickname: 'Demo', hash: 'a' }]
+  variant.props.status.variants[variant.props.provider].accounts = accounts
+  const posts = []
+  globalThis.fetch = async (_, opts) => {
+    if (opts?.body) posts.push(JSON.parse(opts.body))
+    return { ok: true, json: async () => ({ status: 'ok', variants: {} }) }
+  }
+  function button(label) {
+    function find(node) {
+      if (node?.type === 'button' && node.props.children.includes(label)) return node.props
+      for (const child of node?.props?.children ?? []) {
+        const result = find(child)
+        if (result) return result
+      }
+    }
+    return find(renderVariant(variant))
+  }
+  button('删除当前').onClick()
+  button('取消').onClick()
+  button('清除全部').onClick()
+  accounts.push({ hash: 'b' })
+  assert.equal(button('确认移除').disabled, true)
+  button('确认移除').onClick()
+  button('取消').onClick()
+  assert.equal(posts.length, 0)
+  button('删除当前').onClick()
+  button('确认移除').onClick()
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].action, 'remove')
+  assert.equal(posts[0].hash, 'a')
+  assert.equal(posts[0].provider, 'workbuddy-global')
 } finally {
   globalThis.fetch = originalFetch
 }

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "workbuddy连接器",
+    "title": "WorkBuddy Connector",
     "description": "Connect WorkBuddy models: device-authorization sign-in, model catalog and toggles, quota view."
   }
 }
