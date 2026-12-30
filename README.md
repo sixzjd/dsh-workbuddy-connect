@@ -3,7 +3,7 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![npm version](https://img.shields.io/npm/v/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![npm downloads](https://img.shields.io/npm/dt/@sixzjd/dsh-workbuddy-connect)](https://www.npmjs.com/package/@sixzjd/dsh-workbuddy-connect) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [English](https://github.com/sixzjd/dsh-workbuddy-connect/blob/main/README.en.md) | **简体中文**
 
-[本项目](https://github.com/sixzjd/dsh-workbuddy-connect) 可使 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）使用 WorkBuddy 的模型，无需填写 API Key。支持自动签到功能，已适配 `0.4.0-rc.1` 版本。
+[本项目](https://github.com/sixzjd/dsh-workbuddy-connect) 可使 [**DeepSeek Harness**](https://github.com/deepseek-ai/deepseek-harness)（DSH）接入 WorkBuddy 的模型，无需填写 API Key。支持自动签到功能，已适配 `0.4.0-rc.2` 版本。
 
 国际版和国内版可以同时使用，各自保存账号、模型开关和签到设置。
 
@@ -12,15 +12,11 @@
 | 国际版 | `workbuddy-global` | [workbuddy.ai](https://www.workbuddy.ai) |
 | 国内版 | `workbuddy` | [workbuddy.cn](https://www.workbuddy.cn) |
 
-## 在插件市场查找 WorkBuddy连接器
+## 安装
 
-在 [Awesome DSH Plugin](https://awesome-dsh-plugin.com/) 搜索 `sixzjd/dsh-workbuddy-connect`（不带 `@`）或 `dsh-workbuddy-connect`，也可以[直接打开插件详情页](https://awesome-dsh-plugin.com/p/sixzjd/dsh-workbuddy-connect/)。
+需要 DSH `0.2.0-rc.2` 或更高版本，以及 Node.js `^22.19.0` 或 `>=24.0.0`。
 
-插件的中文显示名是 `workbuddy连接器`，英文名称是 `WorkBuddy connector`。如果搜“连接器”或“connector”时结果太多，建议用上面的仓库名。通过 npm 安装时，请保留完整包名 `@sixzjd/dsh-workbuddy-connect` 中的 `@`。
-
-## 安装与登录
-
-需要 DSH `0.2.0-rc.2` 或更高版本，以及 Node.js `^22.19.0` 或 `>=24.0.0`。推荐通过 npm 安装，方便在 DSH 桌面端检查更新。
+**npm 安装（推荐）**　安装后可在 DSH 桌面端检查更新。
 
 ```sh
 dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
@@ -28,33 +24,37 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 
 使用 Web 版时，把 `desktop` 换成 `web`。各个 profile 独立安装。
 
-1. 完全退出并重新打开 DSH，进入 **设置 → WorkBuddy**，或在 **插件 → WorkBuddy 连接器 → 设置** 打开配置。
-2. 选择 **国际版** 或 **国内版**，点击 **登录 WorkBuddy**，在浏览器中完成授权。建议为每个账号单独完成浏览器授权。**从桌面 App 导入** 会尝试续期，可能使桌面端退出登录。
-3. 回到 DSH，等模型目录刷新后，在会话的模型选择器里打开对应的 WorkBuddy 分组。
+**插件市场安装**　在 [Awesome DSH Plugin](https://awesome-dsh-plugin.com/) 搜索 `sixzjd/dsh-workbuddy-connect`，也可以直接打开[插件详情页](https://awesome-dsh-plugin.com/p/sixzjd/dsh-workbuddy-connect/)。
 
-界面会跟随 DSH 的语言设置即时切换中文或英文。插件页面的 WorkBuddy 详情会显示国际版和国内版的连接诊断；登录、注册、本地服务、目录刷新或会话状态出现问题时，可先在这里查看。
+## 登录
+
+1. 完全退出并重新打开 DSH，进入 **设置 → WorkBuddy**，或在 **插件 → WorkBuddy连接器 → 设置** 打开配置。
+2. 选择 **国际版** 或 **国内版**，点击 **登录 WorkBuddy**，在浏览器中完成授权。**从桌面 App 导入** 会尝试续期，可能使桌面端退出登录。
+3. 模型目录刷新后，在会话的模型选择器里打开对应的 WorkBuddy 分组。
+
+界面会跟随 DSH 的语言设置即时切换中文或英文。插件页面的 WorkBuddy 详情会显示国际版和国内版的连接诊断。
 
 ## 设置预览
 
 截图使用示例账号和模拟数据。可用模型、倍率和积分以当前账号为准。
 
-![账号切换与自动签到](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/accounts.png)
-
-![模型开关、倍率与积分余额](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/models.png)
+| [![账号切换与自动签到](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/accounts.png)](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/accounts.png) | [![模型开关、倍率与积分余额](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/models.png)](https://raw.githubusercontent.com/sixzjd/dsh-workbuddy-connect/main/screenshots/models.png) |
+| :---: | :---: |
+| 账号切换与自动签到 | 模型开关、倍率与积分余额 |
 
 ## 选模型、查额度
 
-- **模型开关**　按名称或 ID 搜索模型，关闭不常用的模型即可精简选择器。同名模型可能有不同的 ID 和倍率，选择时可以对照查看。
-- **倍率与活动**　`x0.00` 表示当前目录显示免费。选择器只显示倍率，设置卡片还会保留 WorkBuddy 提供的活动标签。限免名单随活动变化，点击 **刷新目录** 可以查看最新信息。倍率表示积分消耗，会员要求以 WorkBuddy 的说明为准。
-- **思考档位**　可选档位由模型目录决定。比如，某个 Hy4 模型只提供 `high` 时，只会显示这一档。支持关闭思考的模型才会显示“关闭”。未手动选择时，优先使用模型声明的默认档位。
+- **模型开关**　按名称或 ID 搜索模型，关闭不常用的模型即可精简选择器。同名模型可能有不同的 ID 和倍率。
+- **倍率与活动**　`x0.00` 表示当前目录显示免费。限免名单随活动变化，点击 **刷新目录** 查看最新信息。倍率、会员要求以 WorkBuddy 的说明为准。
+- **思考档位**　可选档位由模型目录决定。支持关闭思考的模型才会显示“关闭”。未手动选择时，优先使用模型声明的默认档位。
 - **上下文与图片**　长对话可以按需开启最大上下文窗口，具体容量取决于模型。支持图片的模型可直接使用 DSH 附件。
-- **额度与签到**　卡片汇总剩余积分，并按资源包列出用量和有效期。开启自动签到后，插件会按设定时间为该版本已保存的账号签到。DSH 需要保持运行。
+- **额度与签到**　卡片汇总剩余积分，并按资源包列出用量和有效期。开启自动签到后，插件按北京时间为该版本的各个账号签到。错过设定时间，当天再启动 DSH 会尝试补签。
 
 ## 管理账号
 
-DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其他配置复制登录文件，轮换后旧令牌会失效。再次登录或导入即可添加账号。在账号列表中切换后，新请求会使用选中的账号。国内版和国际版的账号分开管理。
+DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其他配置复制登录文件，轮换后旧令牌会失效。国内版和国际版的账号分开管理。
 
-**只想移除一个账号时，请使用账号列表中的删除操作。** “清除全部”会清除当前版本的所有已保存账号，另一版本不受影响。
+**只想移除一个账号时，请使用账号列表中的删除操作。** “清除全部”会清除当前版本的所有已保存账号。
 
 | 遇到的情况 | 建议操作 |
 | --- | --- |
@@ -62,7 +62,7 @@ DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其�
 | 目录刷新失败 | 可以继续使用已有列表。网络恢复后重新刷新，确认模型和倍率。 |
 | 登录已失效 | 插件会先自动续期并重试一次；仍然失败时，重新授权或从桌面 App 导入最新登录状态。 |
 | 账号受限（`11140`） | 在 WorkBuddy 查看账号状态，必要时提交反馈。 |
-| 模型暂不可用（`11102`） | 插件会自动重试一次。仍然失败时，刷新目录或换一个模型。 |
+| 模型暂不可用（`11102`） | 自动重试后仍不可用，可刷新目录或换一个模型。 |
 
 ## 数据目录结构
 
@@ -85,7 +85,7 @@ DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其�
 
 默认数据目录为 `<profile>/.dsh-workbuddy-connect/`。其中 `accounts/` 和凭据文件保存登录信息，`state/` 缓存模型目录和版本信息，设置与签到记录单独保存。可通过 `DSH_WORKBUDDY_DATA_DIR` 指定目录。反馈问题时请隐去凭据、账号和对话内容。
 
-## 插件会使用哪些能力？
+## 插件能力
 
 [市场静态扫描](https://awesome-dsh-plugin.com/zh/p/sixzjd/dsh-workbuddy-connect/)列出代码可能使用的能力，实际操作取决于你启用的功能。扫描结果随市场目录更新，不代表安全认证。
 
@@ -100,7 +100,7 @@ DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其�
 
 ## 问题反馈
 
-遇到问题或有功能建议，欢迎[提交 Issue](https://github.com/sixzjd/dsh-workbuddy-connect/issues)。提交前建议先搜索已有 Issue，反馈时请附上插件版本、DSH 版本、复现步骤和脱敏后的日志；请勿公开凭据、账号或对话内容。
+遇到问题或有功能建议，欢迎[ 提交Issue ](https://github.com/sixzjd/dsh-workbuddy-connect/issues)。提交前建议先搜索已有 Issue，反馈时请附上插件版本、DSH 版本、复现步骤和脱敏后的日志；请勿公开凭据、账号或对话内容。
 
 ## 本地开发
 
