@@ -2351,40 +2351,44 @@ check('a plain string is not an encrypted wrapper', () => {
   assert.equal(isEncryptedFieldWrapper({ $wbEncrypted: 1, envelope: 'x' }), true)
 })
 
-console.log('measured ceilings')
-// The gateway enforces a per-request prompt ceiling that disagrees with the
-// catalog row in BOTH directions, and the disagreement is what strands a
-// session: over-declaring puts the hard wall below the host's compaction
-// threshold (0.8 of the declared window), so the send fails and the compaction
-// request fails the same way. Values are the ceilings the CN/global gateways
-// reported enforcing themselves (`prompt is too long: N tokens > M maximum`),
-// measured 2026-10-28 and re-measured 2026-10-31 against the live service.
+console.log('context windows')
 const PATH_PAIR = 'Tokens prefixed with @ are paths the user explicitly referenced. Relative paths resolve from the workspace root;'
-check('a measured ceiling outranks an under-declared catalog row', () => {
+check('CN preserves maxInputTokens separately from the default, including offline upgrades', () => {
   const catalog = new WorkBuddyCatalog({ region: 'cn' })
-  catalog.set(parseModelCatalog(CATALOG, false), 'live')
-  const deepseek = catalog.all().find(m => m.id === 'deepseek-v4.1-flash')
-  // The row and the parse step both say 300000; the gateway grants 1048576.
-  assert.equal(deepseek.contextWindow, 1_048_576)
+  const live = parseModelCatalog(CATALOG, false)
+  const id = 'deepseek-v4.1-flash'
+  assert.equal(live.find(m => m.id === id).maxInputTokens, 1_000_000)
+  for (const [source, models] of [['fallback', fallbackFor('cn')], ['saved', [{ id, contextWindow: 300000 }]], ['live', live]]) {
+    catalog.set(models, source)
+    const window = () => catalog.current().find(m => m.id === id).contextWindow
+    assert.equal(window(), 300000)
+    catalog.setUseMaximumContextWindow(true)
+    assert.equal(window(), 1_000_000)
+    catalog.setUseMaximumContextWindow(false)
+    assert.equal(window(), 300000)
+  }
+  assert.equal(catalog.current().find(m => m.id === 'singular').contextWindow, 1000)
 })
-check('a measured ceiling also corrects an OVER-declared row', () => {
-  const catalog = new WorkBuddyCatalog({ region: 'cn' })
-  catalog.set(parseModelCatalog(CATALOG, false), 'live')
-  // hy3 advertises 192000 and is refused at 100000: declaring 192000 means the
-  // compaction threshold (153600) never fires before the wall.
-  assert.equal(catalog.all().find(m => m.id === 'hy3').contextWindow, 100_000)
-})
-check('an id with no measurement keeps the parsed row', () => {
-  const catalog = new WorkBuddyCatalog({ region: 'cn' })
-  catalog.set(parseModelCatalog(CATALOG, false), 'live')
-  assert.equal(catalog.all().find(m => m.id === 'singular').contextWindow, 1000)
-})
-check('the maximum-window toggle cannot lower a measured ceiling', () => {
-  const models = parseModelCatalog(CATALOG, true)
+check('global uses the declared tier and respects lower input and gateway limits', () => {
+  const tiers = { defaultLength: 300000, supportedLengths: [300000, 600000, 1000000] }
   const catalog = new WorkBuddyCatalog({ region: 'global' })
-  catalog.set(models, 'live')
-  catalog.useMaximumContextWindow = true
-  assert.equal(catalog.all().find(m => m.id === 'deepseek-v4.1-flash').contextWindow, 1_048_576)
+  const models = parseModelCatalog({ ...CATALOG, models: [{ ...CATALOG.models[0], contextWindow: tiers }] }, true)
+  catalog.set([...models, { ...models[0], id: 'kimi-k3.1-pro', maxInputTokens: 600000 },
+    { ...models[0], id: 'hy3' }, { ...models[0], id: 'minimax-m3.1-flash' }], 'live')
+  const windows = () => catalog.current().map(m => m.contextWindow)
+  assert.deepEqual(windows(), [300000, 300000, 100000, 100000])
+  catalog.setUseMaximumContextWindow(true)
+  assert.deepEqual(windows(), [1000000, 600000, 100000, 100000])
+  catalog.setUseMaximumContextWindow(false)
+  assert.deepEqual(windows(), [300000, 300000, 100000, 100000])
+})
+check('CN refresh keeps paid variants only while listed', () => {
+  const paid = 'deepseek-v4.1-flash-paid'
+  const catalog = new WorkBuddyCatalog({ region: 'cn' })
+  catalog.set([{ id: paid, contextWindow: 1000000 }], 'live')
+  assert.equal(catalog.current()[0].id, paid)
+  catalog.set(parseModelCatalog(CATALOG, false), 'live')
+  assert.equal(catalog.all().some(m => m.id === paid), false)
 })
 check('the local body gate cannot shrink back to a byte guess', () => {
   // The gate exists to stop a session being stranded: at 350KB it fabricated a

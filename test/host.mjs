@@ -63,7 +63,7 @@ for (const variant of WORKBUDDY_VARIANTS) {
     assert.match(models[1].name, /x0\.30/)
     for (const { id } of models) {
       const info = await adapter.resolveModel(provider, id)
-      assert.equal(info.context.contextWindow, id.startsWith('hy') ? 300000 : 1048576)
+      assert.equal(info.context.contextWindow, 300000)
       assert.deepEqual(info.reasoning.efforts.map(e => e.id), id.startsWith('hy') ? ['high'] : ['off', 'low', 'high', 'max'])
       const call = await adapter.prepareCall(provider, id)
       const chunks = []
@@ -94,6 +94,45 @@ for (const variant of WORKBUDDY_VARIANTS) {
     assert.equal(await send('medium-only'), 'medium')
     catalog.set(entries, 'live')
     built.invalidate()
+    // Reproduce a long replay through the actual pi-ai serializer and shim.
+    // Only the output cap may change. The visible answer and native reasoning
+    // must still reach the wire, and caller-selected limits must survive.
+    const model = entries[1].id
+    const reasoning = 'r'.repeat(1_250_000)
+    const history = { role: 'assistant', source: { kind: 'model', provider: 'workbuddy', model,
+      replayState: {
+        response: { kind: 'pi-ai', version: 2, provider: 'workbuddy', api: 'openai-completions', model, stopReason: 'stop' },
+        blocks: [{ type: 'reasoning', thinkingSignature: 'reasoning_content' }, { type: 'text' }],
+      } }, content: [{ type: 'reasoning', text: reasoning }, { type: 'text', text: 'visible' }] }
+    const messages = [...message, history, ...message]
+    const prepared = await adapter.prepareCall(provider, model)
+    const replay = async (input, opts = {}, direct = false) => {
+      const chunks = []
+      const stream = direct ? adapter : prepared
+      for await (const chunk of stream.stream({ provider, model, messages: input, ...opts })) chunks.push(chunk)
+      return chunks.at(-1)
+    }
+    await replay(messages)
+    assert.equal(calls.at(-1).max_tokens, 8192)
+    const answer = calls.at(-1).messages.find(m => m.role === 'assistant')
+    assert.equal(answer.content, 'visible')
+    assert.equal(answer.reasoning_content?.length, reasoning.length)
+    await replay(messages, { maxTokens: 4096, purpose: 'compaction' }, true)
+    assert.equal(calls.at(-1).max_tokens, 4096)
+    await replay(messages, { maxTokens: 1 })
+    assert.equal(calls.at(-1).max_tokens, 1)
+    if (version('@earendil-works/pi-ai').startsWith('1.')) {
+      // A cross-region replay falls back to foreign history. Current pi-ai
+      // drops that thinking before serialization, even for non-Flash models.
+      const foreign = { ...history, source: { kind: 'model', provider: 'workbuddy-global', model } }
+      await replay([...message, foreign, ...message], { model: entries[0].id }, true)
+      assert.equal(calls.at(-1).max_tokens, 8192)
+      assert.equal(calls.at(-1).messages.find(m => m.role === 'assistant').content, 'visible')
+    }
+    const before = calls.length
+    const overflow = await replay([{ role: 'user', content: [{ type: 'text', text: reasoning }] }])
+    assert.match(JSON.stringify(overflow), /CONTEXT_WINDOW_EXCEEDED/)
+    assert.equal(calls.length, before)
     // A stream that breaks after a partial answer must not look complete.
     let failed = 0
     const broken = createWorkBuddyShim({ catalog, store: { resolve: async () => ({}) },
@@ -187,6 +226,14 @@ try {
       await apply(ctx)
       await new Promise(resolve => setImmediate(resolve))
       const status = await request('status')
+      const prefs = await request('preferences')
+      assert.deepEqual(prefs.preferences, { showSidebarPanel: !conflict }, 'default on, persisted off after restart')
+      assert.ok(prefs.preferencesKey)
+      const change = { action: 'set', showSidebarPanel: conflict }
+      await assert.rejects(request('preferences', change, status.modelsKey), /403/)
+      await assert.rejects(request('preferences', { ...change, showSidebarPanel: 'false' }, prefs.preferencesKey), /400/)
+      assert.equal((await request('preferences', change, prefs.preferencesKey)).ok, true)
+      assert.equal((await request('preferences')).preferences.showSidebarPanel, conflict)
       const provider = 'workbuddy-global'
       assert.equal(status.variants[provider].available, true)
       assert.equal(status.variants.workbuddy.issue, conflict ? 'registration' : undefined)

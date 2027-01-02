@@ -32,6 +32,8 @@ dsh plugin --profile desktop add @sixzjd/dsh-workbuddy-connect
 2. 选择 **国际版** 或 **国内版**，点击 **登录 WorkBuddy**，在浏览器中完成授权。**从桌面 App 导入** 会尝试续期，可能使桌面端退出登录。
 3. 模型目录刷新后，在会话的模型选择器里打开对应的 WorkBuddy 分组。
 
+左侧栏默认显示 **WorkBuddy**，点击即可管理账号和模型。在 **插件 → WorkBuddy连接器 → 设置** 中关闭或重新打开 **左侧栏显示入口**。两个版本共用此开关。
+
 界面会跟随 DSH 的语言设置即时切换中文或英文。插件页面的 WorkBuddy 详情会显示国际版和国内版的连接诊断。
 
 ## 设置预览
@@ -72,6 +74,7 @@ DSH 运行时会定期检查当前和备用账号的续期时间。请勿向其�
 ├── .workbuddy-ai-auth.json       # 国际版凭据
 ├── .workbuddy-settings.json      # 国内版设置（模型开关、上下文窗口）
 ├── .workbuddy-ai-settings.json   # 国际版设置
+├── .workbuddy-preferences.json   # 国内版和国际版共用的侧栏设置
 └── state/
     ├── .workbuddy-catalog.json          # 国内版按账号保存的模型目录
     ├── .workbuddy-ai-catalog.json       # 国际版

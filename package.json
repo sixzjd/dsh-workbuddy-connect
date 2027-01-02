@@ -3,7 +3,7 @@
   "displayName": "WorkBuddy连接器",
   "description": "WorkBuddy连接器，支持国际版与国内版账号、模型选择和每日签到。WorkBuddy connector for DeepSeek Harness (Global and China).",
   "icon": "./assets/icon.svg",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "author": "sunzhengnan",
   "keywords": [
     "dsh-plugin",

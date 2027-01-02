@@ -18,21 +18,25 @@ window.__ModuleLoader__.load({
     const AUTH_PATH = `${BASE}/auth`;
     const ACCOUNTS_PATH = `${BASE}/accounts`;
     const CHECKIN_PATH = `${BASE}/checkin`;
+    const PREFERENCES_PATH = `${BASE}/preferences`;
 
     const zh = {
       usageTitle: "能力与数据使用",
       usageRows: [
-        ["执行命令", "导入桌面登录状态时，可能调用本机 WorkBuddy 程序读取受保护的登录信息。"],
-        ["读取文件", "读取已保存的账号、设置和模型缓存，导入时还会读取桌面端登录文件。"],
-        ["写入文件", "在数据目录保存凭据、偏好设置、模型目录和签到记录。"],
-        ["联网访问", "登录、续期、刷新模型、查询积分和签到时访问对应版本的 WorkBuddy 服务。"],
-        ["读取环境变量", "获取数据目录、本地监听端口和桌面程序路径等配置。"],
-        ["调用模型接口", "将对话和所选附件发送给所选版本的 WorkBuddy，并将回复传回 DSH。"],
+        ["执行命令", "导入桌面登录状态时，可能调用本机 WorkBuddy 程序读取受保护的登录信息"],
+        ["读取文件", "读取已保存的账号、设置和模型缓存，导入时还会读取桌面端登录文件"],
+        ["写入文件", "在数据目录保存凭据、偏好设置、模型目录和签到记录"],
+        ["联网访问", "登录、续期、刷新模型、查询积分和签到时访问对应版本的 WorkBuddy 服务"],
+        ["读取环境变量", "获取数据目录、本地监听端口和桌面程序路径等配置"],
+        ["调用模型接口", "将对话和所选附件发送给所选版本的 WorkBuddy，并将回复传回 DSH"],
       ],
       title: "WorkBuddy",
       subtitle: "接入 WorkBuddy 模型（国际版 / 国内版）。",
+      showSidebar: "左侧栏显示入口",
+      showSidebarHint: "关闭后仍可在「设置」中打开 WorkBuddy",
+      sidebarSaveFailed: "设置保存失败，请重试",
       signIn: "登录 WorkBuddy",
-      importDesktop: "从桌面 App 导入（可能使 App 退出登录）",
+      importDesktop: "从桌面 App 导入",
       signInHint: "点击后在新标签页打开 WorkBuddy 授权页，完成登录后回到这里。",
       waiting: "等待授权中…",
       slowLogin: "等待较久？如果授权页只显示一串 JSON，请点“打开授权页面”重新打开同一链接，或重新登录。",
@@ -121,7 +125,7 @@ window.__ModuleLoader__.load({
         status: "暂时无法读取此区域的状态，请重试。",
       },
       diagTitle: "插件诊断",
-      diagSubtitle: "查看国际版与国内版的连接器状态。",
+      diagSubtitle: "查看国际版与国内版的连接器状态",
       diagRefresh: "刷新状态",
       diagLoading: "正在读取连接器状态…",
       diagVersion: "插件版本",
@@ -143,17 +147,20 @@ window.__ModuleLoader__.load({
     const en = {
       usageTitle: "Capabilities and data use",
       usageRows: [
-        ["Run commands", "Desktop sign-in import may invoke the local WorkBuddy executable to access protected sign-in data."],
-        ["Read files", "Read accounts, settings and cached models, plus desktop sign-in files during import."],
-        ["Write files", "Save credentials, preferences, model catalogs and check-in history in the data directory."],
-        ["Access the network", "Contact the selected WorkBuddy service for sign-in, renewal, model lists, balances and check-ins."],
-        ["Read environment variables", "Resolve configuration such as the data directory, local port and desktop executable path."],
-        ["Call model APIs", "Send messages and selected attachments to the chosen WorkBuddy service and stream replies to DSH."],
+        ["Run commands", "Desktop sign-in import may invoke the local WorkBuddy executable to access protected sign-in data"],
+        ["Read files", "Read accounts, settings and cached models, plus desktop sign-in files during import"],
+        ["Write files", "Save credentials, preferences, model catalogs and check-in history in the data directory"],
+        ["Access the network", "Contact the selected WorkBuddy service for sign-in, renewal, model lists, balances and check-ins"],
+        ["Read environment variables", "Resolve configuration such as the data directory, local port and desktop executable path"],
+        ["Call model APIs", "Send messages and selected attachments to the chosen WorkBuddy service and stream replies to DSH"],
       ],
       title: "WorkBuddy",
       subtitle: "WorkBuddy models (Global / CN) in DSH.",
+      showSidebar: "Show WorkBuddy in the sidebar",
+      showSidebarHint: "WorkBuddy stays available in Settings when hidden",
+      sidebarSaveFailed: "Could not save the setting. Try again",
       signIn: "Sign in to WorkBuddy",
-      importDesktop: "Import from desktop (may sign the app out)",
+      importDesktop: "Import from desktop",
       signInHint: "Opens the WorkBuddy authorization page in a new tab; come back here when it is done.",
       waiting: "waiting for authorization…",
       slowLogin: "Taking a while? If the authorization page only shows raw JSON, open the same link again below or sign in again.",
@@ -242,7 +249,7 @@ window.__ModuleLoader__.load({
         status: "Could not read this region’s status. Try again.",
       },
       diagTitle: "Plugin diagnostics",
-      diagSubtitle: "Check connector status for both editions.",
+      diagSubtitle: "Check connector status for both editions",
       diagRefresh: "Refresh status",
       diagLoading: "Reading connector status…",
       diagVersion: "Plugin version",
@@ -405,6 +412,19 @@ window.__ModuleLoader__.load({
       .wb-check input{accent-color:var(--dsw-alias-state-business-primary,#4176e6)}
       .wb-link{color:var(--dsw-alias-state-business-primary,#4176e6);text-decoration:none;cursor:pointer}
       .wb-settings{min-width:0}
+      .wb-sidebar-setting{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;margin-bottom:12px}
+      .wb-switch{position:relative;flex:none;width:36px;height:20px;padding:0;border:0;border-radius:999px;corner-shape:round;background:var(--dsw-alias-label-tertiary,#999ba4);cursor:pointer;transition:background .15s}
+      .wb-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;background:white;border-radius:50%;corner-shape:round;box-shadow:0 1px 3px #0002;transition:transform .15s}
+      .wb-switch[aria-checked=true]{background:var(--dsw-alias-label-primary,#131316)}
+      .wb-switch[aria-checked=true]::after{background:var(--dsw-alias-bg-layer-1,#fff);transform:translateX(16px)}
+      .wb-switch:disabled{opacity:.55;cursor:default}
+      .wb-switch:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4176e6);outline-offset:3px}
+      .wb-panel{display:flex;flex-direction:column;height:100%;min-height:0;color:var(--dsw-alias-label-primary,inherit)}
+      .wb-panel-top{flex:none;height:var(--dsh-frame-top-clearance,48px)}
+      .wb-panel-inner{flex:1;min-height:0;overflow:auto;padding:0 clamp(16px,5%,64px) 32px}
+      .wb-panel-inner>h1,.wb-panel-inner>.wb-card{max-width:840px;margin:0 auto}
+      .wb-panel-inner>h1{font-size:24px;line-height:32px;margin-bottom:20px}
+      .wb-panel-inner .wb-body{padding-top:16px}
       .wb-diag{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:.5px solid var(--dsw-alias-border-l2,#dedee3);border-radius:var(--dsw-radius-panel,12px);background:var(--dsw-alias-bg-layer-1,#fff)}
       .wb-usage{border-top:.5px solid var(--dsw-alias-border-l2,#dedee3);padding-top:10px}
       .wb-usage summary{cursor:pointer;font-size:13px;font-weight:500}
@@ -418,7 +438,7 @@ window.__ModuleLoader__.load({
       .wb-diag-name .wb-config-title{font-size:13px}
       .wb-diag-name .wb-badge.wb-error{color:var(--dsw-alias-state-error-primary,#bd4747);border-color:currentColor}
       .wb-diag-detail{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#74747c);overflow-wrap:anywhere}
-      @media(prefers-reduced-motion:reduce){.wb-chev{transition:none}}
+      @media(prefers-reduced-motion:reduce){.wb-chev,.wb-switch,.wb-switch::after{transition:none}}
     `;
 
     const timeText = (ms) => {
@@ -988,9 +1008,9 @@ window.__ModuleLoader__.load({
      * two editions share a card, a header and a status poll, and only the
      * section under the active tab differs.
      */
-    function WorkBuddyCard() {
+    function WorkBuddyCard({ panel = false } = {}) {
       useLocaleRevision()
-      const [open, setOpen] = React.useState(false)
+      const [open, setOpen] = React.useState(panel)
       const [active, setActive] = React.useState("workbuddy-global")
       const [status, setStatus] = React.useState(null)
       const [loadError, setLoadError] = React.useState(null)
@@ -1030,7 +1050,7 @@ window.__ModuleLoader__.load({
 
       return h("div", { className: "wb-card" },
         h("style", null, css),
-        h("button", { type: "button", className: "wb-head", onClick: () => setOpen((v) => !v), "aria-expanded": open },
+        !panel && h("button", { type: "button", className: "wb-head", onClick: () => setOpen((v) => !v), "aria-expanded": open },
           h("span", null,
             h("span", { className: "wb-title" }, L.title),
             h("div", { className: "wb-sub" }, L.subtitle, status?.version ? ` · v${status.version}` : null)),
@@ -1061,9 +1081,100 @@ window.__ModuleLoader__.load({
     const DIAGNOSTICS_ID = "dsh-workbuddy-connect-diagnostics"
     const DIAGNOSTICS_ORDER = 50
 
-    function WorkBuddySettingsSection() {
+    // Both settings surfaces share the same preference and live registration.
+    // A hidden panel keeps its main slot so an already open page stays usable.
+    function createSidebar(slots) {
+      let state = { enabled: false, ready: false, saving: false, failed: false }
+      let key
+      let pending
+      const listeners = new Set()
+      const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn) }
+      const update = patch => {
+        state = { ...state, ...patch }
+        for (const fn of listeners) fn()
+      }
+      const load = () => {
+        if (pending || state.ready) return pending
+        pending = fetch(PREFERENCES_PATH, { headers: { accept: "application/json" } })
+          .then(async res => {
+            if (!res.ok) throw new Error(String(res.status))
+            const doc = await res.json()
+            if (!doc.preferencesKey || typeof doc.preferences?.showSidebarPanel !== "boolean") throw new Error("preferences")
+            key = doc.preferencesKey
+            update({ enabled: doc.preferences.showSidebarPanel, ready: true, failed: false })
+          })
+          .catch(() => update({ failed: true }))
+          .finally(() => { pending = undefined })
+        return pending
+      }
+      const toggle = async () => {
+        if (!state.ready || state.saving) return
+        const enabled = !state.enabled
+        update({ saving: true, failed: false })
+        try {
+          const res = await fetch(PREFERENCES_PATH, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-dsh-workbuddy-connect-key": key },
+            body: JSON.stringify({ action: "set", showSidebarPanel: enabled }),
+          })
+          const doc = res.ok && await res.json()
+          if (!doc?.ok || doc.preferences?.showSidebarPanel !== enabled) throw new Error("preferences")
+          update({ enabled, saving: false })
+        } catch {
+          update({ saving: false, failed: true })
+        }
+      }
+      slots.inject("main", () => {
+        const removePage = slots.register({ name: "main", key: SETTINGS_SECTION_ID }, WorkBuddyPanel)
+        const stop = slots.inject("sidebar.panellist", () => {
+          let removeIcon
+          const sync = () => {
+            if (state.enabled && !removeIcon) {
+              removeIcon = slots.register({
+                name: "sidebar.panellist", id: SETTINGS_SECTION_ID, order: 100, label: "WorkBuddy",
+              }, WorkBuddyIcon)
+            } else if (!state.enabled && removeIcon) {
+              removeIcon()
+              removeIcon = undefined
+            }
+          }
+          const unsubscribe = subscribe(sync)
+          sync()
+          void load()
+          return () => { unsubscribe(); removeIcon?.() }
+        })
+        return () => { stop?.(); removePage() }
+      })
+      return { subscribe, getSnapshot: () => state, load, toggle }
+    }
+
+    function SidebarSwitch({ sidebar }) {
       useLocaleRevision()
-      return h("div", { className: "wb-settings" }, h(WorkBuddyCard))
+      const { ready, enabled, saving, failed } = React.useSyncExternalStore(sidebar.subscribe, sidebar.getSnapshot)
+      React.useEffect(() => { void sidebar.load() }, [sidebar])
+      return h("div", { className: "wb-card wb-sidebar-setting" },
+        h("div", { className: "wb-config-label" },
+          h("span", { className: "wb-title" }, L.showSidebar),
+          failed ? h("span", { className: "wb-error", role: "alert" }, ready ? L.sidebarSaveFailed : L.errorLoad)
+            : h("span", { className: "wb-config-desc" }, L.showSidebarHint)),
+        !ready && failed ? h("button", { type: "button", className: "wb-button", onClick: sidebar.load }, L.retry)
+          : h("button", { type: "button", role: "switch", className: "wb-switch",
+            "aria-label": L.showSidebar, "aria-checked": enabled, disabled: !ready || saving, onClick: sidebar.toggle }))
+    }
+
+    // Traced from the alpha channel of assets/icon.png. Use the host's ink
+    // for both the narrow rail and the expanded, theme-aware navigation row.
+    function WorkBuddyIcon({ size = 18 }) {
+      return h("svg", { width: size, height: size, viewBox: "40 40 432 432", fill: "currentColor", "aria-hidden": true },
+        h("path", { transform: "translate(0 512) scale(1 -1)", d: "M188 389 c-19 -5 -25 -9 -74 -57 -53 -52 -57 -58 -57 -82 0 -24 6 -34 46 -75 40 -41 51 -48 78 -48 27 -1 28 0 102 75 l60 60 -25 -1 c-31 -1 -24 4 -65 -37 -39 -41 -41 -41 -59 -41 -17 -1 -20 1 -49 30 -37 37 -37 34 9 80 34 34 36 36 48 37 10 0 16 -2 27 -13 l9 -8 17 16 c9 9 18 17 19 18 l2 3 -14 14 c-27 26 -48 34 -74 29z M331 367 c-16 -3 -24 -8 -47 -29 -44 -41 -70 -66 -88 -84 l-20 -20 31 0 c44 0 35 -4 76 36 39 39 38 39 52 38 11 0 14 -2 36 -23 31 -32 31 -34 -8 -73 -30 -29 -31 -29 -46 -29 -10 0 -14 1 -22 7 l-5 4 -18 -18 -18 -17 9 -9 c34 -34 72 -38 105 -10 14 12 76 77 79 84 10 19 10 39 0 59 -3 5 -56 60 -68 71 -13 10 -32 15 -48 13z" }))
+    }
+
+    function WorkBuddyPanel() {
+      return h("div", { className: "wb-panel" },
+        h("div", { "data-window-drag": "", className: "wb-panel-top" }),
+        h("div", { className: "wb-panel-inner" },
+          h("h1", null, "WorkBuddy"),
+          h(WorkBuddyCard, { panel: true })))
     }
 
     /** One edition's diagnostic summary; never includes credentials or account ids. */
@@ -1170,6 +1281,10 @@ window.__ModuleLoader__.load({
     const inject = ["slots", "locale"]
 
     function apply(ctx) {
+      const sidebar = createSidebar(ctx.slots)
+      function WorkBuddySettingsSection() {
+        return h("div", { className: "wb-settings" }, h(SidebarSwitch, { sidebar }), h(WorkBuddyCard))
+      }
       const locale = ctx.locale
       const syncLocale = (value) => setLocale(value)
       syncLocale(locale?.getLocale?.() ?? locale?.getSnapshot?.() ?? "en")

@@ -32,6 +32,8 @@ For the web app, replace `desktop` with `web`. Install the plugin separately for
 2. Choose **Global** or **China** and click **Sign in to WorkBuddy**. Complete authorization in your browser. **Import from desktop** tries to renew the desktop session and may sign you out of the desktop app.
 3. Once the catalog loads, open the corresponding WorkBuddy group in the model picker.
 
+Select **WorkBuddy** in the left sidebar to manage accounts and models. The entry is visible by default. Toggle **Show WorkBuddy in the sidebar** under **Plugins → WorkBuddy Connector → Settings** for both editions.
+
 The interface follows DSH's language setting and switches between Chinese and English immediately. The WorkBuddy bundle page in **Plugins** includes connection diagnostics for both editions, covering sign-in, registration, the local service, catalog refresh, and session state.
 
 ## Settings preview
@@ -72,6 +74,7 @@ While DSH is running, it periodically checks when the current and backup account
 ├── .workbuddy-ai-auth.json       # international credential
 ├── .workbuddy-settings.json      # China settings (model toggles, context window)
 ├── .workbuddy-ai-settings.json   # international settings
+├── .workbuddy-preferences.json   # Shared sidebar preference
 └── state/
     ├── .workbuddy-catalog.json          # China catalog, saved per account
     ├── .workbuddy-ai-catalog.json       # international catalog

@@ -102,6 +102,24 @@ const slots = {
     return dispose
   },
 }
+const originalFetch = globalThis.fetch
+let preference = true
+let rejectSave = false
+globalThis.fetch = async (url, options) => {
+  assert.equal(url, '/plugins/dsh-workbuddy-connect/preferences')
+  if (options.method === 'POST') {
+    assert.equal(options.headers['x-dsh-workbuddy-connect-key'], 'test-key')
+    if (rejectSave) return { ok: false }
+    const body = JSON.parse(options.body)
+    assert.equal(body.action, 'set')
+    preference = body.showSidebarPanel
+  }
+  return { ok: true, json: async () => ({ ok: true, preferencesKey: 'test-key', preferences: { showSidebarPanel: preference } }) }
+}
+core.registerFactory({ name: 'layout.shell', children: {
+  main: { kind: 'keyed', scope: 'root' },
+  'sidebar.panellist': { kind: 'list', scope: 'root' },
+} }, () => null)
 const api = load(client, { react: React })
 api.apply({
   slots, locale,
@@ -126,7 +144,38 @@ const otherSubject = { kind: 'bundle', pkg: { name: '@sixzjd/dsh-qoder-connect',
 assert.equal(render(diag.component, { subject: otherSubject }), null)
 assert.equal(render(diag.component, { subject: { kind: 'item', id: 'x' } }), null)
 
-const originalFetch = globalThis.fetch
+const entries = () => core.entries('sidebar.panellist')
+const panel = core.entries('main')[0]
+assert.equal(panel.options.key, 'workbuddy')
+assert.equal(entries().length, 1)
+const icon = entries()[0]
+assert.equal(icon.options.id, panel.options.key)
+assert.equal(icon.options.label, 'WorkBuddy')
+const svg = render(icon.component, { size: 20 })
+assert.equal(svg.props.width, 20)
+assert.equal(svg.props.fill, 'currentColor')
+assert.equal(svg.props.children[0].type, 'path')
+const panelTree = render(panel.component)
+assert.equal(panelTree.props.children[1].props.children[1].props.panel, true)
+const sidebar = render(bundleConfig.component).props.children[0]
+const switchProps = () => render(sidebar.type, sidebar.props).props.children[1].props
+assert.equal(switchProps().role, 'switch')
+assert.equal(switchProps()['aria-label'], '左侧栏显示入口')
+assert.equal(switchProps()['aria-checked'], true)
+rejectSave = true
+await switchProps().onClick()
+assert.equal(switchProps()['aria-checked'], true)
+assert.equal(entries().length, 1)
+rejectSave = false
+await switchProps().onClick()
+assert.equal(preference, false)
+assert.equal(entries().length, 0)
+assert.equal(core.entries('main').length, 1)
+await switchProps().onClick()
+assert.equal(entries().length, 1)
+assert.equal(preference, true)
+assert.equal(client.includes('从桌面 App 导入（'), false)
+assert.equal(client.includes('Import from desktop ('), false)
 globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 'ok', version: '0.4.2', variants: {
   'workbuddy-global': { provider: 'workbuddy-global', displayName: 'WorkBuddy Global', available: false, issue: 'registration',
     auth: { state: 'signed-in' }, catalog: { models: [] } },
@@ -162,7 +211,7 @@ try {
   for (const listener of [...localeListeners]) listener()
   await flush()
   const wrapper = render(section.component, {})
-  const child = wrapper.props.children[0]
+  const child = wrapper.props.children[1]
   render(child.type, child.props)
   await flush()
   const cardTree = render(child.type, child.props)
@@ -172,7 +221,7 @@ try {
   assert.equal(bundleConfig.options.key, '@sixzjd/dsh-workbuddy-connect')
   const bundleWrapper = render(bundleConfig.component, { view: 'page' })
   assert.equal(bundleWrapper.props.className, 'wb-settings')
-  assert.equal(bundleWrapper.props.children[0].type, child.type, 'the bundle settings tab must render the same WorkBuddy card')
+  assert.equal(bundleWrapper.props.children[1].type, child.type, 'the bundle settings tab must render the same WorkBuddy card')
   const toggle = cardTree.props.children[1]
   toggle.props.onClick()
   const openCard = render(child.type, child.props)
@@ -225,6 +274,8 @@ await new Promise(done => setImmediate(done))
 assert.equal(core.entries('settings.section').some(e => e.options.id === 'workbuddy'), false)
 assert.equal(core.entries('plugins.bundle.config').some(e => e.options.key === '@sixzjd/dsh-workbuddy-connect'), false)
 assert.equal(core.entries('plugins.detail.section').some(e => e.options.id === 'dsh-workbuddy-connect-diagnostics'), false)
+assert.equal(entries().length, 0)
+assert.equal(core.entries('main').length, 0)
 assert.equal(localeListeners.size, 0, 'locale listener leaked after disposal')
 
-console.log('PASS: native settings entry, bundle config, live locale, plugin diagnostics, and disposal')
+console.log('PASS: sidebar panel, switch and failed save, native settings entry, bundle config, live locale, plugin diagnostics, and disposal')
